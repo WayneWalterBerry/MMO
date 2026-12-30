@@ -9,36 +9,6 @@ MMO is a **Lua text adventure game** inspired by Zork, built for mobile. It feat
 - **Owner:** Wayne "Effe" Berry
 - **Stage:** Prototype (V1 playable, heading toward beta playtesting)
 
-## Squad — AI Team Framework
-
-This project uses **Squad**, an AI team framework with 14 specialist agents coordinated by a Coordinator. Before doing any work:
-
-1. Read `.squad/team.md` for the roster and department structure.
-2. Read `.squad/routing.md` to understand who owns what.
-3. Read `.squad/decisions.md` for active team decisions that affect your work.
-4. If an issue has a `squad:{member}` label, read that agent's charter at `.squad/agents/{member}/charter.md` and work in their voice.
-
-### Code Ownership Boundaries
-
-| Owner | Domain | Files |
-|-------|--------|-------|
-| **Bart** | Engine architecture, module design | `src/engine/**` |
-| **Flanders** | Object definitions, injury types | `src/meta/objects/**`, `src/meta/injuries/**` |
-| **Moe** | Room definitions, world layout | `src/meta/rooms/**` |
-| **Smithers** | Parser pipeline, UI/text presentation | `src/engine/parser/**`, `src/engine/ui/**`, `src/engine/verbs/init.lua` (text output) |
-| **Gil** | Web build pipeline, browser wrapper | `web/**` |
-| **Sideshow Bob** | Puzzle design | `docs/design/puzzles/**`, `docs/levels/*/puzzles/**` |
-| **Comic Book Guy** | Game design, mechanics | `docs/design/**` |
-| **Nelson** | QA, test automation | `test/**` |
-| **Brockman** | Documentation | `docs/**` |
-
-### Decision Protocol
-
-After making a decision that affects other team members, write it to:
-```
-.squad/decisions/inbox/{your-name}-{brief-slug}.md
-```
-The Scribe merges decisions into `.squad/decisions.md`.
 
 ## Architecture — Core Principles
 
@@ -322,7 +292,6 @@ Players have 2 hand slots. Carrying items is a strategic choice. Compound tools 
 - **Don't forget `on_feel`.** Every object needs a tactile description — it's how players navigate in darkness.
 - **Don't put movable objects in `room.description`.** Use `room_presence` for anything the player can interact with.
 - **Don't use external Lua dependencies.** The engine must be zero-dependency for Fengari (browser) compatibility.
-- **Don't close bug Issues from code.** Only the test team (Marge/Nelson) verifies fixes and closes Issues.
 - **Don't skip `--headless` in automated tests.** The TUI causes false-positive hangs in CI and LLM testing.
 - **Don't create object-specific state flags.** Use mutation (code rewrite) for state changes (D-14).
 
@@ -330,11 +299,10 @@ Players have 2 hand slots. Carrying items is a strategic choice. Compound tools 
 
 ### Branch Naming
 ```
-squad/{issue-number}-{kebab-case-slug}
+{issue-number}-{kebab-case-slug}
 ```
-Example: `squad/42-fix-parser-disambiguation`
+Example: `42-fix-parser-disambiguation`
 
 ### PR Requirements
 - Reference the issue: `Closes #{issue-number}`
-- If working as a squad member: `Working as {member} ({role})`
 - Run `lua test/run-tests.lua` before opening PRs

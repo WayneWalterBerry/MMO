@@ -87,7 +87,6 @@ MMO/
 ├── test-pass/
 │   ├── gameplay/                        # Nelson's gameplay test passes
 │   └── objects/                         # Lisa's object test passes
-├── .squad/                              # AI team coordination and state
 └── README.md                            # This file
 ```
 
@@ -107,7 +106,6 @@ MMO/
 | `newspaper/` | 📰 **The MMO Gazette** — daily team newspapers with updates, decisions, and progress. Named by date (e.g., `2026-03-20-evening.md`) |
 | `resources/research/` | Research documents — IF history, DF comparison, room/puzzle design (200KB+ total) |
 | `test-pass/` | Test pass results — `gameplay/` (Nelson) and `objects/` (Lisa) |
-| `.squad/` | Team coordination, agent charters, decisions, casting |
 
 ## Project Stage
 
@@ -130,10 +128,6 @@ The core engine is functional and playable. The V1 bedroom scenario with 45+ obj
 - **Explore the code**: Start with `src/main.lua`, then `src/engine/` for the core systems
 - **Check the latest news**: See [newspaper editions](newspaper/) for team updates and changes
 - **Understand the design**: Read [architecture decisions](docs/design/architecture-decisions.md)
-
-## Team
-
-This project is developed by a coordinated team of specialists (both human and AI). See `.squad/team.md` for roles and governance.
 
 ---
 

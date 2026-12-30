@@ -1,7 +1,6 @@
 -- world.lua — The Manor
 -- Gothic domestic horror. Late medieval manor, 2 AM, isolation, candlelight.
 -- See: docs/design/worlds.md (full specification)
--- See: .squad/decisions.md — D-WORLDS-CONCEPT
 
 return {
     guid = "fbfaf0de-c263-4c05-b827-209fac43bb20",
