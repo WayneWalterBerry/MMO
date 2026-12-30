@@ -20,7 +20,9 @@
     powershell web/build-meta.ps1
 #>
 param(
-    [string]$OutDir
+    [string]$OutDir,
+    # Leave the tracked game-adapter.lua untouched (used by tests)
+    [switch]$SkipStamp
 )
 
 $ErrorActionPreference = "Stop"
@@ -114,6 +116,7 @@ foreach ($worldName in $allWorlds) {
     }
 
     # GUID-renamed categories (objects, creatures)
+    $idLines = @()
     foreach ($cat in $guidCategories) {
         $catDir = Join-Path $worldRoot $cat
         if (-not (Test-Path $catDir)) { continue }
@@ -128,12 +131,27 @@ foreach ($worldName in $allWorlds) {
                 $dest = Join-Path $MetaOut "$cat\$guid.lua"
                 Copy-Item $file.FullName $dest
                 $counts[$countKey]++
+                if ($content -match '(?m)^(?:    |\t)id\s*=\s*"([^"]+)"') {
+                    $idLines += "    [`"$($Matches[1])`"] = `"$guid`","
+                } else {
+                    $warnings += "No id found in $worldName/$cat/$($file.Name) -- not loadable by id"
+                    Write-Warning "No id found in $worldName/$cat/$($file.Name) -- not loadable by id"
+                }
             } else {
                 $warnings += "No GUID found in $worldName/$cat/$($file.Name) -- skipping"
                 Write-Warning "No GUID found in $worldName/$cat/$($file.Name) -- skipping"
             }
         }
         Write-Host "    $($cat): $($counts[$countKey]) files -> meta/$cat/ (renamed by GUID)"
+    }
+
+    # id -> GUID map, so mutations and spawns can fetch objects no room places
+    if ($idLines.Count -gt 0) {
+        $worldDefDir = Join-Path $MetaOut "worlds\$worldName"
+        New-Item -ItemType Directory -Path $worldDefDir -Force | Out-Null
+        $idMap = (@("return {") + $idLines + @("}")) -join "`n"
+        [System.IO.File]::WriteAllText((Join-Path $worldDefDir "object-ids.lua"), $idMap,
+            [System.Text.UTF8Encoding]::new($false))
     }
 
     # Flat-merge categories (rooms, injuries)
@@ -185,18 +203,20 @@ if ($warnings.Count -gt 0) {
 }
 
 # Embed build timestamp and version in game-adapter.lua
-$adapterPath = Join-Path $ScriptDir "game-adapter.lua"
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-$adapterContent = [System.IO.File]::ReadAllText($adapterPath, $utf8NoBom)
-$adapterContent = $adapterContent -replace 'local BUILD_TIMESTAMP = ".*?"', "local BUILD_TIMESTAMP = `"$timestamp`""
-$commitHash = (git -C $RepoRoot rev-parse --short HEAD 2>$null) | Out-String
-$commitHash = $commitHash.Trim()
-if ($commitHash) {
-    $adapterContent = $adapterContent -replace 'local BUILD_VERSION = ".*?"', "local BUILD_VERSION = `"$commitHash`""
-    Write-Host "  Stamped game-adapter.lua: BUILD_VERSION = `"$commitHash`""
+if (-not $SkipStamp) {
+    $adapterPath = Join-Path $ScriptDir "game-adapter.lua"
+    $adapterContent = [System.IO.File]::ReadAllText($adapterPath, $utf8NoBom)
+    $adapterContent = $adapterContent -replace 'local BUILD_TIMESTAMP = ".*?"', "local BUILD_TIMESTAMP = `"$timestamp`""
+    $commitHash = (git -C $RepoRoot rev-parse --short HEAD 2>$null) | Out-String
+    $commitHash = $commitHash.Trim()
+    if ($commitHash) {
+        $adapterContent = $adapterContent -replace 'local BUILD_VERSION = ".*?"', "local BUILD_VERSION = `"$commitHash`""
+        Write-Host "  Stamped game-adapter.lua: BUILD_VERSION = `"$commitHash`""
+    }
+    [System.IO.File]::WriteAllText($adapterPath, $adapterContent, $utf8NoBom)
+    Write-Host "  Stamped game-adapter.lua: BUILD_TIMESTAMP = `"$timestamp`""
 }
-[System.IO.File]::WriteAllText($adapterPath, $adapterContent, $utf8NoBom)
-Write-Host "  Stamped game-adapter.lua: BUILD_TIMESTAMP = `"$timestamp`""
 
 # Generate meta/_index.lua manifest for browser JIT loading
 # Merged rooms from all worlds, shared categories

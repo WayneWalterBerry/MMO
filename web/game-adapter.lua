@@ -395,6 +395,16 @@ local ok, err = pcall(function()
         return def, was_cached, content_len
     end
 
+    -- Mutations and spawns look sources up by id, including objects that no
+    -- room places. Fetch those on first use via the world's id -> GUID map.
+    local object_guids = {}
+    setmetatable(object_sources, {
+        __index = function(sources, id)
+            if object_guids[id] then load_object(object_guids[id]) end
+            return rawget(sources, id)
+        end,
+    })
+
     -------------------------------------------------------------------
     -- JIT loader: fetch and fully load a room + all its objects
     -------------------------------------------------------------------
@@ -600,6 +610,9 @@ local ok, err = pcall(function()
         world_id = "manor"
         log_debug("World: The Manor (default)")
     end
+
+    local ids_source = fetch_text("meta/worlds/" .. world_id .. "/object-ids.lua")
+    object_guids = ids_source and loader.load_source(ids_source) or {}
 
     -------------------------------------------------------------------
     -- Load level and starting room (world-aware)

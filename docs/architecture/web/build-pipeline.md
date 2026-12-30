@@ -149,6 +149,7 @@ Copies individual meta `.lua` files into the static file tree for JIT loading. O
 | Destination | Naming |
 |-------------|--------|
 | `web/dist/meta/objects/{guid}.lua` | Renamed from human name to GUID |
+| `web/dist/meta/worlds/{world}/object-ids.lua` | Generated id → GUID map (objects and creatures), for mutation and spawn targets |
 | `web/dist/meta/rooms/{room-id}.lua` | Kept as-is (room ID = filename) |
 | `web/dist/meta/levels/{filename}.lua` | Kept as-is |
 | `web/dist/meta/templates/{name}.lua` | Kept as-is |

@@ -405,6 +405,8 @@ The build pipeline generates this directory tree, served as static files:
 
 **Objects** are referenced by GUID in room instance tables (`type_id = "41eb8a2f-..."`). The loader needs to fetch by GUID because that's the key it has when resolving instances. GUID-based URLs make this a single lookup with no index needed.
 
+**Mutation and spawn targets** (`becomes = "matchbox-open"`, `spawns = {"glass-shard"}`) are named by id, and no room places most of them. The build emits `/play/meta/worlds/{world}/object-ids.lua`, an id → GUID map covering that world's objects and creatures. The adapter fetches it at startup, then loads a target's source through the map the first time the engine reads `object_sources[id]`.
+
 **Rooms** are referenced by string ID in exits (`target = "cellar"`), level files, and player location. The loader fetches by room ID.
 
 > **Note:** All meta types carry Windows-style GUIDs (e.g., `44ea2c40-e898-47a6-bb9d-77e5f49b3ba0`). Objects, rooms, and levels all have `guid` fields. The GUID is the base class identity. Instance identity uses the `id` field (e.g., `"match-1"`, `"match-2"`). The `type_id` on instances points to the base class GUID.
