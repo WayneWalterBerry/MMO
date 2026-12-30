@@ -498,6 +498,20 @@ function matcher:match(input_text)
   -- Apply typo correction against known verbs on remaining tokens
   input_tokens = correct_typos(input_tokens, self.known_verbs)
 
+  -- P7: No-verb guard — if the player typed no verb, any verb picked here is
+  -- a guess that can act on an object ("silver matchbox" → "drop matchbox").
+  -- Runs before truncation, which may discard the verb.
+  local has_input_verb = false
+  for _, t in ipairs(input_tokens) do
+    if self.verb_tokens[t] then
+      has_input_verb = true
+      break
+    end
+  end
+  if not has_input_verb then
+    return nil, nil, 0, nil
+  end
+
   -- P2: Verbose input truncation — keep only the most relevant tokens.
   -- Known game nouns get priority; remaining slots sorted by IDF.
   local MAX_INPUT_TOKENS = 5

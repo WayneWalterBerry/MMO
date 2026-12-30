@@ -28,6 +28,9 @@ if not cw_ok then context_window = nil end
 --   verbs        -- table of { [verb_string] = handler_function }
 --   ui           -- (optional) engine.ui module instance
 --   on_quit      -- optional callback fired before exit
+-- Words that open a noun phrase and are never a mistyped verb
+local ARTICLES = { a = true, an = true, the = true, some = true, my = true }
+
 -- BUG-060: Pronouns that resolve to the last referenced noun
 -- Tier 4: Added discovery reference patterns
 local PRONOUNS = {
@@ -400,6 +403,20 @@ function loop.run(context)
         break
       end
 
+      -- A bare object name ("matchbox", "the mirror") has no verb. Ask, rather
+      -- than let typo correction or Tier 2 guess one and act on the object.
+      -- Tests the typed words: preprocessing reads "looking glass" as "look glass".
+      local name = sub_input:lower():gsub("[^%w%s%-']", ""):match("^%s*(.-)%s*$")
+      local first, rest = name:match("^(%S+)%s*(.*)$")
+      if not context.verbs[first] then
+        if ARTICLES[first] then name = rest end
+        if context.registry:names_object(name) then
+          print("What do you want to do with the " .. name .. "?")
+          context.last_noun = name
+          goto next_sub
+        end
+      end
+
       -- BUG-060: Context noun resolution — resolve pronouns and empty nouns
       -- Verbs that operate on the room (no noun expected) are excluded.
       local no_noun_verbs = {
@@ -528,7 +545,7 @@ function loop.run(context)
       -- Issue #435/#437: Fuzzy verb matching for common typos (lok→look, feal→feel, etc.)
       -- Only fires if exact verb lookup fails. Uses Levenshtein distance.
       local handler = context.verbs[verb]
-      if not handler and verb then
+      if not handler and verb and not ARTICLES[verb] then
         local function levenshtein(a, b)
           local la, lb = #a, #b
           if la == 0 then return lb end

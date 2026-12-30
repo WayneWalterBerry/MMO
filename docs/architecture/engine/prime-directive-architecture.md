@@ -41,6 +41,8 @@ Raw Input
     ▼
 preprocess.parse()  →  verb, noun
     │
+    ├─ Bare object name (typed words name an object, no verb)
+    │     → "What do you want to do with the X?" and stop
     ├─ Context resolution (pronouns, bare nouns, Tier 4)
     ├─ Tool extraction ("with Y", "into Y")
     │
@@ -51,6 +53,7 @@ Tier 3: GOAP goal_planner.plan(verb, noun, ctx)
 Verb handler dispatch (ctx.verbs[verb])
     │
     ├─ [on miss] → Tier 2: parser.fallback() → embedding matcher
+    │     (no verb word in the input → no match; it never guesses a verb)
     │
     ▼
 Narration / Error output

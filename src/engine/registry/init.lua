@@ -87,6 +87,42 @@ function registry:find_by_keyword(keyword)
   return nil
 end
 
+-- names_object(text) -> true when every word of text belongs to one object's
+-- name, keywords or id, so "brass holder" names "a brass candle holder".
+function registry:names_object(text)
+  local preprocess = require("engine.parser.preprocess")
+  local words = {}
+  for word in text:lower():gmatch("[%w']+") do words[#words + 1] = word end
+  if #words == 0 then return false end
+
+  for _, obj in pairs(self._objects) do
+    local own = {}
+    local function collect(s)
+      if type(s) ~= "string" then return end
+      for word in s:lower():gmatch("[%w']+") do own[word] = true end
+    end
+    collect(obj.name)
+    collect(obj.id)
+    for _, k in ipairs(type(obj.keywords) == "table" and obj.keywords or {}) do
+      collect(k)
+    end
+
+    local all = true
+    for _, word in ipairs(words) do
+      local found = own[word]
+      for _, singular in ipairs(found and {} or preprocess.singularize(word)) do
+        found = found or own[singular]
+      end
+      if not found then
+        all = false
+        break
+      end
+    end
+    if all then return true end
+  end
+  return false
+end
+
 -- find_by_category(category) -> array of matching objects
 -- Returns all objects that have the given category in their categories list.
 function registry:find_by_category(category)
