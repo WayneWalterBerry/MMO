@@ -44,5 +44,5 @@ The loop does not fill a missing noun for movement verbs, sense verbs, `examine`
 
 ## Related
 
-- [Tier 5](parser-tier-5-slm.md)
-- [Pipeline overview](../parser/parser-pipeline-overview.md)
+- [Tier 5](parser-tier-5-fuzzy.md)
+- [Pipeline overview](parser-pipeline-overview.md)

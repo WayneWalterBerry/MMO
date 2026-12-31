@@ -923,7 +923,7 @@ function submitBugReport(report) {
 
 - **Text Presentation:** [text-presentation.md](text-presentation.md)
 - **Verb System:** [../../design/verb-system.md](../../design/verb-system.md)
-- **Parser Pipeline:** [parser-overview.md](parser-overview.md)
+- **Parser Pipeline:** [parser docs](../engine/parser/README.md)
 - **Analytics (Design Doc):** [../../design/analytics.md](../../design/analytics.md) (TBD)
 
 ---

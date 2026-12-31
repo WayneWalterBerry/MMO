@@ -785,11 +785,11 @@ This is the Prime Directive made manifest.
 
 - **[Prime Directive Review](../../../../.squad/decisions/inbox/bart-prime-directive-review.md)** — Detailed gap analysis (this document's source)
 - **[Prime Directive Definition](../../../design/00-design-requirements.md)** — REQ-PRIME: The game should feel like talking to an AI
-- **[Parser Tier 1: Basic](../parser-tier-1-basic.md)** — Exact verb dispatch (current implementation)
-- **[Parser Tier 2: Compound](../parser-tier-2-compound.md)** — Embedding matcher (architectural issues identified)
-- **[Parser Tier 3: GOAP](../parser-tier-3-goap.md)** — Goal planner (partially implemented)
-- **[Parser Tier 4: Context](../parser-tier-4-context.md)** — Context window (design only, not implemented)
-- **[Parser Tier 5: SLM](../parser-tier-5-slm.md)** — Future vision (local embedding model)
+- **[Parser Tier 1: Basic](parser-tier-1-basic.md)** — Exact verb dispatch (current implementation)
+- **[Parser Tier 2: Compound](parser-tier-2-compound.md)** — Embedding matcher (architectural issues identified)
+- **[Parser Tier 3: GOAP](parser-tier-3-goap.md)** — Goal planner (partially implemented)
+- **[Parser Tier 4: Context](parser-tier-4-context.md)** — Context window (design only, not implemented)
+- **[Parser Tier 5: SLM](parser-tier-5-fuzzy.md)** — Future vision (local embedding model)
 
 ---
 

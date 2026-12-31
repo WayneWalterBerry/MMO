@@ -2,7 +2,7 @@
 
 Tier 2 handles commands whose verb has no handler, even after typo correction. It finds the closest phrase in a prebuilt index and runs that phrase's verb and noun.
 
-Algorithm, index format and build scripts: [embedding-system.md](../parser/embedding-system.md).
+Algorithm, index format and build scripts: [embedding-system.md](embedding-system.md).
 
 ## Interface
 
@@ -46,4 +46,4 @@ With `--debug`, the best candidate and its score are shown instead.
 ## Related
 
 - [Tier 1](parser-tier-1-basic.md)
-- [Pipeline overview](../parser/parser-pipeline-overview.md)
+- [Pipeline overview](parser-pipeline-overview.md)

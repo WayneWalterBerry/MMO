@@ -49,4 +49,4 @@ The highest score wins. Among tied size or weight matches, the largest or smalle
 ## Related
 
 - [Tier 4](parser-tier-4-context.md)
-- [Pipeline overview](../parser/parser-pipeline-overview.md)
+- [Pipeline overview](parser-pipeline-overview.md)

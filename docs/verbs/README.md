@@ -133,8 +133,8 @@ Verbs have been consolidated as follows:
 ## Related Documentation
 
 - **[verb-system.md](../design/verb-system.md)** — Overview of the verb system architecture
-- **[parser-tier-1-basic.md](../architecture/engine/parser-tier-1-basic.md)** — How verbs are dispatched
-- **[parser-tier-2-compound.md](../architecture/engine/parser-tier-2-compound.md)** — Phrase similarity fallback
+- **[parser-tier-1-basic.md](../architecture/engine/parser/parser-tier-1-basic.md)** — How verbs are dispatched
+- **[parser-tier-2-compound.md](../architecture/engine/parser/parser-tier-2-compound.md)** — Phrase similarity fallback
 - **[player-sensory.md](../architecture/player/player-sensory.md)** — Light/dark system and sensory perception
 - **[inventory.md](../architecture/player/inventory.md)** — Hands, bags, worn items, search order
 

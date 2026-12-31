@@ -176,7 +176,7 @@ lua test/run-tests.lua       # includes test/parser/
 ## Related documents
 
 - [embedding-system.md](embedding-system.md): the Tier 2 matcher and index
-- [What the player can type](../ui/parser-overview.md)
-- Tiers: [1](../engine/parser-tier-1-basic.md), [2](../engine/parser-tier-2-compound.md), [3](../engine/parser-tier-3-goap.md), [4](../engine/parser-tier-4-context.md), [5](../engine/parser-tier-5-slm.md)
-- [Prime Directive architecture](../engine/prime-directive-architecture.md)
-- [Parser tiers design spec](../../design/prime-directive-tiers.md): uses its own tier numbering
+- [What the player can type](parser-overview.md)
+- Tiers: [1](parser-tier-1-basic.md), [2](parser-tier-2-compound.md), [3](parser-tier-3-goap.md), [4](parser-tier-4-context.md), [5](parser-tier-5-fuzzy.md)
+- [Prime Directive architecture](../prime-directive-architecture.md)
+- [Parser tiers design spec](../../../design/prime-directive-tiers.md): uses its own tier numbering

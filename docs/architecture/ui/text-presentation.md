@@ -689,7 +689,7 @@ end
 
 ## Related Systems
 
-- **Parser Pipeline:** [parser-overview.md](parser-overview.md)
+- **Parser Pipeline:** [parser docs](../engine/parser/README.md)
 - **Verb Handlers:** [../../design/verb-system.md](../../design/verb-system.md)
 - **Player Sensory:** [../player/player-sensory.md](../player/player-sensory.md)
 - **Object FSM:** [../objects/core-principles.md](../objects/core-principles.md)
@@ -736,4 +736,4 @@ This demonstrates:
 ---
 
 **END OF TEXT PRESENTATION**  
-*Next: [parser-overview.md](parser-overview.md) for complete parser architecture.*
+*Next: the [parser docs](../engine/parser/README.md) for complete parser architecture.*

@@ -70,5 +70,5 @@ Verb aliases are extra keys in the handler table that point to the same function
 
 ## Related
 
-- [Pipeline overview](../parser/parser-pipeline-overview.md)
-- [Player input reference](../ui/parser-overview.md)
+- [Pipeline overview](parser-pipeline-overview.md)
+- [Player input reference](parser-overview.md)

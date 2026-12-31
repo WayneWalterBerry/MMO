@@ -441,4 +441,4 @@ Wolf corpse → butcher → wolf-meat (raw) → cook (fire) → cooked-wolf-meat
 - **Loot Tables** (`../../architecture/engine/loot-tables.md`) — Drops silk bundles and other loot on creature death
 - **Food System** (`food-system.md`) — Cooks butchered meat into nutrition
 - **Tools System** (`tools-system.md`) — Defines tool capabilities (butchering, fire_source, etc.)
-- **Parser Pipeline** (`../../architecture/parser/parser-design.md`) — Tier 1 recipe-ID dispatch
+- **Parser Pipeline** (`../architecture/engine/parser/parser-pipeline-overview.md`) — Tier 1 recipe-ID dispatch

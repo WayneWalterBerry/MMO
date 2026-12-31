@@ -89,13 +89,8 @@ docs/
     ui/                      — THIS DIRECTORY
       README.md              — This file
       text-presentation.md   — Output formatting, sensory descriptions
-      parser-overview.md     — Parser pipeline architecture
     engine/
-      parser-tier-1-basic.md       — Exact verb dispatch
-      parser-tier-2-compound.md    — Phrase similarity fallback
-      parser-tier-3-goap.md        — Backward-chaining planner
-      parser-tier-4-context.md     — Context window (designed)
-      parser-tier-5-slm.md         — SLM fallback (designed)
+      parser/                — Parser docs (see its README.md)
 ```
 
 ---
@@ -151,7 +146,7 @@ end
 
 ## The Parser Pipeline
 
-See [parser-overview.md](parser-overview.md) for complete details.
+See the [parser docs](../engine/parser/README.md) for complete details.
 
 **Quick Summary:**
 - **Tier 1:** Hash table lookup (exact verb or alias match) — `<1ms`
@@ -405,7 +400,7 @@ Before parsing, the REPL expands common question patterns into verb+noun:
 
 ## Related Systems
 
-- **Parser Pipeline:** [parser-overview.md](parser-overview.md)
+- **Parser Pipeline:** [parser docs](../engine/parser/README.md)
 - **Text Presentation:** [text-presentation.md](text-presentation.md)
 - **Verb System:** [../../design/verb-system.md](../../design/verb-system.md)
 - **Player Sensory:** [../player/player-sensory.md](../player/player-sensory.md)

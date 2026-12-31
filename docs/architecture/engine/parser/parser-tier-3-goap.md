@@ -72,4 +72,4 @@ In a multi-command line, if the last command has a plan, only the last command r
 ## Related
 
 - [Tier 1](parser-tier-1-basic.md)
-- [Pipeline overview](../parser/parser-pipeline-overview.md)
+- [Pipeline overview](parser-pipeline-overview.md)
