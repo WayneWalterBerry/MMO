@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-MMO is a **Lua text adventure game** inspired by Zork, built for mobile. It features a mutation-based object system, containment hierarchies, multi-sensory interactions, and a 5-tier verb-dispatch parser. The engine is playable — Level 1 has 74+ objects, 7 rooms, and 31+ verbs.
+MMO is a **Lua text adventure game** inspired by Zork, built for mobile. It features a mutation-based object system, containment hierarchies, multi-sensory interactions, and a 6-tier verb-dispatch parser. The engine is playable — Level 1 has 74+ objects, 7 rooms, and 31+ verbs.
 
 - **Language:** Lua (pure — zero external runtime dependencies)
 - **Entry point:** `lua src/main.lua`
@@ -46,11 +46,11 @@ src/
 │   ├── loop/init.lua                 # Main game loop
 │   ├── verbs/init.lua                # 31+ verb handlers
 │   ├── parser/
-│   │   ├── init.lua                  # Tier 2 embedding matcher wrapper
+│   │   ├── init.lua                  # Tier 3 embedding matcher wrapper
 │   │   ├── preprocess.lua            # Input normalization pipeline
-│   │   ├── fuzzy.lua                 # Tier 5 fuzzy noun resolution
-│   │   ├── context.lua               # Tier 4 context window
-│   │   ├── goal_planner.lua          # Tier 3 GOAP planner
+│   │   ├── fuzzy.lua                 # Tier 6 fuzzy noun resolution
+│   │   ├── context.lua               # Tier 5 context window
+│   │   ├── goal_planner.lua          # Tier 4 GOAP planner
 │   │   └── embedding_matcher.lua     # Semantic matching
 │   ├── ui/
 │   │   ├── init.lua                  # Terminal UI (optional)
@@ -68,7 +68,7 @@ src/
 │   ├── levels/                       # Level definitions (level-01.lua)
 │   └── injuries/                     # 7 injury type definitions
 └── assets/
-    └── parser/embedding-index.json   # Pre-computed embeddings for Tier 2
+    └── parser/embedding-index.json   # Pre-computed embeddings for Tier 3
 ```
 
 ## Lua Coding Conventions
@@ -263,12 +263,14 @@ Players have 2 hand slots. Carrying items is a strategic choice. Compound tools 
 - Daytime: 6 AM–6 PM
 - Light sources: candles, matches (consumable)
 
-### Parser Pipeline (5 Tiers)
-1. **Tier 1:** Exact alias lookup (~70% hit rate)
-2. **Tier 2:** Embedding-based semantic matching
-3. **Tier 3:** Goal-oriented prerequisite planning (GOAP)
-4. **Tier 4:** Context window (recent interactions)
-5. **Tier 5:** Fuzzy noun resolution (typos, materials, partials)
+### Parser Pipeline (6 Tiers)
+The numbers name the tiers, not the order of execution. See `docs/architecture/engine/parser/README.md`.
+1. **Tier 1:** Politeness stripping
+2. **Tier 2:** Preprocessing and verb dispatch
+3. **Tier 3:** Phrase matching for unknown verbs
+4. **Tier 4:** Goal-oriented prerequisite planning (GOAP)
+5. **Tier 5:** Context window (recent interactions)
+6. **Tier 6:** Fuzzy noun resolution (typos, materials, partials)
 
 ## Documentation Reference
 

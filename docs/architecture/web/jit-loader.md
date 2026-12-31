@@ -90,9 +90,9 @@ All engine source from `src/engine/` bundled into a single Lua file, then gzip-c
 
 The SLM embedding index (`slm-data.json`) is **not** part of the engine bundle. It is:
 - Served as a separate static file at `/play/slm-data.json`
-- Only fetched if the Tier 2 parser needs it (lazy-loaded after game starts)
+- Only fetched if the Tier 3 parser needs it (lazy-loaded after game starts)
 - ~15MB raw, ~2.1MB with GitHub Pages automatic gzip
-- The engine works without it — Tier 1 and Tier 3 parsing don't need embeddings
+- The engine works without it — Tier 2 and Tier 4 parsing don't need embeddings
 
 ### Size Budget
 

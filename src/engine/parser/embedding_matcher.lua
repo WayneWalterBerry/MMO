@@ -1,5 +1,5 @@
 -- engine/parser/embedding_matcher.lua
--- Tier 2 parser: loads the embedding index JSON as a phrase dictionary
+-- Tier 3 parser: loads the embedding index JSON as a phrase dictionary
 -- and matches player input via BM25 scoring with Jaccard fallback.
 --
 -- The embedding vectors are not used at runtime — matching is purely
@@ -434,7 +434,7 @@ function matcher.new(index_path, debug)
 
   self.loaded = true
   if self.diagnostic then
-    io.stderr:write("[Parser] Tier 2 loaded: " .. #self.phrases .. " phrases from index\n")
+    io.stderr:write("[Parser] Tier 3 loaded: " .. #self.phrases .. " phrases from index\n")
     local idx_count = 0
     for _ in pairs(self.inverted_index) do idx_count = idx_count + 1 end
     io.stderr:write("[Parser] Inverted index: " .. idx_count .. " unique tokens\n")

@@ -194,22 +194,22 @@ The parser and interaction model must feel like conversing with an intelligent a
 
 ## System: Parser & Commands
 
-### REQ-022: Tier 1 Parser (Exact Verb Dispatch)
-- **Directive:** Tier 1 is fast exact matching of commands to verbs. If input exactly matches a verb or alias, use it immediately.
+### REQ-022: Tier 2 Parser (Exact Verb Dispatch)
+- **Directive:** Tier 2 is fast exact matching of commands to verbs. If input exactly matches a verb or alias, use it immediately.
 - **Source:** D-6 (Tier 2 Parser Wiring)
 - **Status:** ✅ Implemented
 - **Details:** Dictionary lookup for canonical verbs and aliases. No LLM tokens. Fast path for common commands.
 - **Related Docs:** `verb-system.md`, `command-variation-matrix.md`
 
-### REQ-023: Tier 2 Parser (Jaccard Phrase Matching)
-- **Directive:** Tier 2 uses phrase-text similarity (Jaccard token overlap). No vector embeddings. Match score ≥ 0.40 for acceptance.
+### REQ-023: Tier 3 Parser (Jaccard Phrase Matching)
+- **Directive:** Tier 3 uses phrase-text similarity (Jaccard token overlap). No vector embeddings. Match score ≥ 0.40 for acceptance.
 - **Source:** D-6 (Tier 2 Parser Wiring)
 - **Status:** ✅ Implemented (Lua REPL; vector version future)
 - **Details:** Loads embedding index as phrase dictionary. Scores phrase against index. Threshold tunable via `parser.THRESHOLD`.
 - **Related Docs:** `command-variation-matrix.md`
 
-### REQ-024: No Fallback Past Tier 2
-- **Directive:** If Tier 2 misses (score ≤ 0.40), the command fails visibly with diagnostic output. No fallback to Tier 3.
+### REQ-024: No Fallback Past Tier 3
+- **Directive:** If Tier 3 misses (score ≤ 0.40), the command fails visibly with diagnostic output. No further fallback.
 - **Source:** D-4 (Cross-Agent Directive: No Fallback Past Tier 2)
 - **Status:** ✅ Implemented
 - **Details:** Diagnostic mode on by default during playtesting (`--debug` CLI flag). Enables empirical QA.
@@ -218,7 +218,7 @@ The parser and interaction model must feel like conversing with an intelligent a
 ### REQ-025: Typo Correction (Jaccard Similarity)
 - **Directive:** Parser tolerates minor typos via Jaccard token overlap. "lgiht" might match "light" via fuzzy phrase matching.
 - **Source:** General design
-- **Status:** ✅ Designed (via Tier 2 phrase matching)
+- **Status:** ✅ Designed (via Tier 3 phrase matching)
 - **Details:** Phrase-level tolerance better than character-level. Full embedding similarity available in browser (future).
 - **Related Docs:** `command-variation-matrix.md`
 
@@ -428,7 +428,7 @@ The parser and interaction model must feel like conversing with an intelligent a
 
 ---
 
-## System: Goal-Oriented Parser (Tier 3)
+## System: Goal-Oriented Parser (Tier 4)
 
 ### REQ-054: Timed Event Objects (One-Shot Timers, Recurring Timers, Wall Clock)
 - **Directive:** Objects can have embedded timers that trigger ambient events. One-shot timers fire once (bomb, timed door). Recurring timers fire repeatedly (clock chime, dripping water).
@@ -445,10 +445,10 @@ The parser and interaction model must feel like conversing with an intelligent a
 - **Related Docs:** `../objects/wall-clock.md`
 
 ### REQ-055: Intelligent NLP Parser (Goal-Oriented, Action Chain Inference, GOAP)
-- **Directive:** Tier 3 parser handles goal-oriented input. Player states goal; engine decomposes into action chain. "Light candle" triggers: open matchbox → get match → strike match → light candle (if prerequisites unsatisfied).
+- **Directive:** Tier 4 parser handles goal-oriented input. Player states goal; engine decomposes into action chain. "Light candle" triggers: open matchbox → get match → strike match → light candle (if prerequisites unsatisfied).
 - **Source:** D-3 (Goal Decomposition) — Bart proposal 2026-03-25
 - **Status:** ⏳ Proposed (analysis complete, ready for implementation)
-- **Details:** Backward-chaining prerequisite resolver. Engages when Tier 1 dispatch fails with known missing prerequisite. Scans object metadata for `prerequisites` tables. Executes plan step-by-step through Tier 1. Stops on first failure. Prerequisites object-owned, not centralized.
+- **Details:** Backward-chaining prerequisite resolver. Engages when Tier 2 dispatch fails with known missing prerequisite. Scans object metadata for `prerequisites` tables. Executes plan step-by-step through Tier 2. Stops on first failure. Prerequisites object-owned, not centralized.
 - **Related Docs:** `../architecture/intelligent-parser.md` (existing), `docs/design/goal-decomposition.md` (to be added)
 
 ---

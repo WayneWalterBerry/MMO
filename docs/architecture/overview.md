@@ -16,8 +16,8 @@ Objects declare all possible states and transitions via metadata. Content author
 
 **See:** [Object System (Layer 4)](#layer-4-object-system), [Layer 9: Consumables & Temporal Effects](#layer-9-consumables--temporal-effects)
 
-### 2. **Parser Pipeline (5-Tier Hierarchical Recovery)**
-Players type natural language commands. The parser has five tiers: input normalization and verb dispatch, phrase matching, goal planning, a context window, and fuzzy object-name resolution. No tier calls a language model at runtime.
+### 2. **Parser Pipeline (6-Tier Hierarchical Recovery)**
+Players type natural language commands. The parser has six tiers: politeness stripping, input normalization and verb dispatch, phrase matching, goal planning, a context window, and fuzzy object-name resolution. No tier calls a language model at runtime.
 
 **See:** [Layer 2: Parser System](#layer-2-parser-system)
 
@@ -68,26 +68,27 @@ The engine is a **self-modifying Lua interpreter**. All game state is represente
 
 ### Layer 2: Parser System
 
-Five tiers, all built. The [parser docs](engine/parser/README.md) are the full reference; start with the [pipeline overview](engine/parser/parser-pipeline-overview.md).
+Six tiers. The [parser docs](engine/parser/README.md) are the full reference; start with the [pipeline overview](engine/parser/parser-pipeline-overview.md).
 
 | Tier | Job | Code |
 |------|-----|------|
-| [1](engine/parser/parser-tier-1-basic.md) | Normalize input and dispatch a known verb | `parser/preprocess.lua`, `parser/preprocess/`, `loop/init.lua` |
-| [2](engine/parser/parser-tier-2-compound.md) | Match unknown verbs against a phrase index (BM25 and word similarity) | `parser/init.lua`, `parser/embedding_matcher.lua` |
-| [3](engine/parser/parser-tier-3-goap.md) | Plan prerequisite actions (GOAP) | `parser/goal_planner.lua` |
-| [4](engine/parser/parser-tier-4-context.md) | Remember recent context ("it", "go back") | `parser/context.lua` |
-| [5](engine/parser/parser-tier-5-fuzzy.md) | Resolve inexact object names | `parser/fuzzy.lua` |
+| [1](engine/parser/parser-tier-1-politeness.md) | Remove polite and conversational wording | `parser/politeness.lua` |
+| [2](engine/parser/parser-tier-2-basic.md) | Normalize input and dispatch a known verb | `parser/preprocess.lua`, `parser/preprocess/`, `loop/init.lua` |
+| [3](engine/parser/parser-tier-3-compound.md) | Match unknown verbs against a phrase index (BM25 and word similarity) | `parser/init.lua`, `parser/embedding_matcher.lua` |
+| [4](engine/parser/parser-tier-4-goap.md) | Plan prerequisite actions (GOAP) | `parser/goal_planner.lua` |
+| [5](engine/parser/parser-tier-5-context.md) | Remember recent context ("it", "go back") | `parser/context.lua` |
+| [6](engine/parser/parser-tier-6-fuzzy.md) | Resolve inexact object names | `parser/fuzzy.lua` |
 
 Code paths are under `src/engine/`.
 
-**The numbers name the tiers; they are not the order of execution.** Only Tier 2 is a fallback from Tier 1. Tier 3 runs before the verb handler, Tier 4 is consulted at several points, and Tier 5 runs inside the handler when it looks up an object.
+**The numbers name the tiers; they are not the order of execution.** Only Tier 3 is a fallback from Tier 2. Tier 4 runs before the verb handler, Tier 5 is consulted at several points, and Tier 6 runs inside the handler when it looks up an object.
 
 **Example: "light the candle"**
-1. Tier 1 preprocesses the line to verb `light`, noun `the candle`.
-2. Tier 3 sees that the candle needs a `fire_source` and plans: take a match from the matchbox, strike it.
+1. Tier 2 preprocesses the line to verb `light`, noun `the candle`.
+2. Tier 4 sees that the candle needs a `fire_source` and plans: take a match from the matchbox, strike it.
 3. The plan runs through the verb handlers, then the `light` handler runs.
 
-Tier 2 is not involved, because `light` is a known verb.
+Tier 3 is not involved, because `light` is a known verb.
 
 ---
 
@@ -484,9 +485,9 @@ The player is holding the matchbox and types `light candle`:
 ```
 "light candle"
     ↓
-Tier 1: verb = "light", noun = "candle"
+Tier 2: verb = "light", noun = "candle"
     ↓
-Tier 3: candle needs fire_source, none lit
+Tier 4: candle needs fire_source, none lit
         Plan: take match from matchbox → strike match on matchbox
     ↓
 Planner runs each step through its verb handler
@@ -556,7 +557,7 @@ The match flame reaches your fingers and dies. You drop the blackened stub.
 4. **Event-Driven Time** — Time advances with player commands; matches burn urgently.
 5. **Sensory Over Visual** — Darkness forces FEEL/SMELL/LISTEN; creates puzzle depth.
 6. **Single-File Composites** — All parts of an object live in one file; FSM names reflect states.
-7. **Five-Tier Parser** — Deterministic parsing with no runtime language model; unmatched input gets a visible failure.
+7. **Six-Tier Parser** — Deterministic parsing with no runtime language model; unmatched input gets a visible failure.
 8. **Cloud Persistence** — Universe state lives in cloud; players resume cross-device.
 9. **Player-Per-Universe** — Each player has their own world; opt-in multi-player.
 10. **LLM at Build Time** — Content generated once at build time; procedurally varied per player; no per-interaction tokens.

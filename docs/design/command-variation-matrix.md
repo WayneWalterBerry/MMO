@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Author:** Comic Book Guy (Game Designer)  
 **Date:** 2026-03-22  
-**Purpose:** Define natural language variations for all 31 verbs in the MMO engine, for training the embedding-based parser (Tier 2).
+**Purpose:** Define natural language variations for all 31 verbs in the MMO engine, for training the embedding-based parser (Tier 3).
 
 ---
 
@@ -1412,6 +1412,6 @@ This matrix documents 31 verbs and ~400+ natural language variations. The embedd
 4. **Consequences matter.** TASTE can kill. PRICK costs HP. These teach urgency and commitment.
 5. **Pronouns and context matter.** Parser must track last-examined object for "it" resolution and understand container state.
 
-The embedding matcher will validate that all these variations successfully parse back to their canonical verbs, enabling the Tier 2 parser to handle natural player language while staying true to the game's design intent: **a playable, consequence-driven text adventure that works in complete darkness.**
+The embedding matcher will validate that all these variations successfully parse back to their canonical verbs, enabling the Tier 3 parser to handle natural player language while staying true to the game's design intent: **a playable, consequence-driven text adventure that works in complete darkness.**
 
 

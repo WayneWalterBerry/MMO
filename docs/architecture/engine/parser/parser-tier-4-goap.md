@@ -1,6 +1,6 @@
-# Parser Tier 3: Goal Planning (GOAP)
+# Parser Tier 4: Goal Planning (GOAP)
 
-Tier 3 performs the preparatory actions a command needs before its verb handler runs. Code: `src/engine/parser/goal_planner.lua`.
+Tier 4 performs the preparatory actions a command needs before its verb handler runs. Code: `src/engine/parser/goal_planner.lua`.
 
 ## Interface
 
@@ -71,5 +71,5 @@ In a multi-command line, if the last command has a plan, only the last command r
 
 ## Related
 
-- [Tier 1](parser-tier-1-basic.md)
+- [Tier 2](parser-tier-2-basic.md)
 - [Pipeline overview](parser-pipeline-overview.md)

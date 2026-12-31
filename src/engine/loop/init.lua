@@ -3,7 +3,7 @@
 -- Routes player input through the parser pipeline and dispatches to verb handlers.
 --
 -- Ownership:
---   Smithers (UI Engineer): REPL I/O, parse pipeline (Tier 1→2→3), scroll, quit
+--   Smithers (UI Engineer): REPL I/O, parse pipeline (Tier 1→2→3→4), scroll, quit
 --   Bart (Architect): Post-command FSM tick phase, timed events
 --
 -- Parser pipeline lives in engine/parser/preprocess.lua (Smithers owns).
@@ -12,13 +12,15 @@ local loop = {}
 
 -- Parser preprocessing (Smithers owns — see engine/parser/preprocess.lua)
 local preprocess = require("engine.parser.preprocess")
+-- Tier 1: conversational wording is removed before anything reads the words
+local politeness = require("engine.parser.politeness")
 local rating = require("engine.rating")
 
--- Tier 3: goal-oriented prerequisite planner (optional module)
+-- Tier 4: goal-oriented prerequisite planner (optional module)
 local planner_ok, goal_planner = pcall(require, "engine.parser.goal_planner")
 if not planner_ok then goal_planner = nil end
 
--- Tier 4: context window for recent interaction memory
+-- Tier 5: context window for recent interaction memory
 local cw_ok, context_window = pcall(require, "engine.parser.context")
 if not cw_ok then context_window = nil end
 
@@ -33,7 +35,7 @@ if not cw_ok then context_window = nil end
 local ARTICLES = { a = true, an = true, the = true, some = true, my = true }
 
 -- BUG-060: Pronouns that resolve to the last referenced noun
--- Tier 4: Added discovery reference patterns
+-- Tier 5: Added discovery reference patterns
 local PRONOUNS = {
   it = true, them = true, that = true, this = true, those = true,
   ["the same"] = true, ["the same thing"] = true,
@@ -48,7 +50,7 @@ function loop.run(context)
   assert(context and context.registry, "loop: context.registry is required")
   context.verbs = context.verbs or {}
 
-  -- Context tracking for Tier 3 planner
+  -- Context tracking for Tier 4 planner
   context.last_tool = context.last_tool or nil
   context.known_objects = context.known_objects or {}
 
@@ -204,6 +206,11 @@ function loop.run(context)
     trimmed = trimmed:gsub("%?+$", ""):match("^%s*(.-)%s*$")
     if trimmed == "" then goto continue end
 
+    -- Tier 1 on the whole line, before "drawer, please" is split at the comma
+    local command, was_polite = politeness.strip(trimmed)
+    local polite_line = was_polite and trimmed or nil
+    trimmed = command
+
     -- ═══ OPTIONS NUMBER SELECTION ═══
     -- When pending_options is active (player just called "options"), intercept
     -- numeric input 1-N and substitute the corresponding command string.
@@ -231,7 +238,7 @@ function loop.run(context)
     -- BUG-105/106: Direct transform for common help/confusion phrases.
     -- Safety net: preprocess.natural_language() handles these patterns, but
     -- the live game reportedly hangs on them. This early bailout guarantees
-    -- they never reach Tier 2 regardless of pipeline state or input encoding.
+    -- they never reach Tier 3 regardless of pipeline state or input encoding.
     do
       local lc = trimmed:lower()
       if lc == "what do i do" or lc == "what now"
@@ -262,7 +269,10 @@ function loop.run(context)
     for _, part in ipairs(command_parts) do
       local compounds = preprocess.split_compound(part)
       for _, c in ipairs(compounds) do
-        sub_commands[#sub_commands + 1] = c
+        -- Tier 1 on each command; a command that is only "please" is dropped
+        if not (politeness.is_filler(c) and (#command_parts > 1 or #compounds > 1)) then
+          sub_commands[#sub_commands + 1] = (politeness.strip(c))
+        end
       end
     end
 
@@ -381,7 +391,7 @@ function loop.run(context)
       end
 
       -- A bare object name ("matchbox", "the mirror") has no verb. Ask, rather
-      -- than let typo correction or Tier 2 guess one and act on the object.
+      -- than let typo correction or Tier 3 guess one and act on the object.
       -- Tests the typed words: preprocessing reads "looking glass" as "look glass".
       local name = sub_input:lower():gsub("[^%w%s%-']", ""):match("^%s*(.-)%s*$")
       local first, rest = name:match("^(%S+)%s*(.*)$")
@@ -406,7 +416,7 @@ function loop.run(context)
         up = true, down = true, n = true, s = true, e = true, w = true,
         u = true, d = true, go = true, enter = true, walk = true, run = true,
         climb = true, ascend = true, descend = true,
-        -- Tier 4: "back"/"return" handle their own noun semantics
+        -- Tier 5: "back"/"return" handle their own noun semantics
         back = true, ["return"] = true,
         -- #288: goto/teleport should never inherit a context noun
         ["goto"] = true, teleport = true,
@@ -417,7 +427,7 @@ function loop.run(context)
         examine = true, x = true, inspect = true,
       }
       if noun ~= "" and PRONOUNS[noun] and context.last_noun then
-        -- Tier 4: discovery references resolve from context window
+        -- Tier 5: discovery references resolve from context window
         if context_window and (noun == "thing i found" or noun == "the thing i found"
             or noun == "one i found" or noun == "the one i found"
             or noun == "what i found" or noun == "item i found"
@@ -433,7 +443,7 @@ function loop.run(context)
           noun = context.last_noun
         end
       elseif noun == "" and not no_noun_verbs[verb] then
-        -- Tier 4: bare noun fallback — try last_noun, then context window
+        -- Tier 5: bare noun fallback — try last_noun, then context window
         if context.last_noun then
           noun = context.last_noun
         elseif context_window then
@@ -485,7 +495,7 @@ function loop.run(context)
         end
       end
 
-      -- Tier 3: goal-oriented prerequisite planning
+      -- Tier 4: goal-oriented prerequisite planning
       if goal_planner then
         if _G.TRACE then io.stderr:write("[TRACE] GOAP plan: verb=" .. verb .. " noun=" .. noun .. "\n") end
         local goap_ok, plan_or_err = pcall(goal_planner.plan, verb, noun, context)
@@ -652,8 +662,8 @@ function loop.run(context)
           context.last_noun = bare or noun
         end
       elseif context.parser then
-        -- Tier 2 fallback: try embedding-based phrase matching
-        if _G.TRACE then io.stderr:write("[TRACE] Tier 2 fallback entry: " .. sub_input .. "\n") end
+        -- Tier 3 fallback: try embedding-based phrase matching
+        if _G.TRACE then io.stderr:write("[TRACE] Tier 3 fallback entry: " .. sub_input .. "\n") end
         local parser_fallback = require("engine.parser")
         local t2_ok, t2_result = pcall(parser_fallback.fallback, context.parser, sub_input, context)
         if not t2_ok then
@@ -665,14 +675,14 @@ function loop.run(context)
           goto next_sub
         end
         local handled = t2_result
-        if _G.TRACE then io.stderr:write("[TRACE] Tier 2 fallback result: " .. tostring(handled) .. "\n") end
+        if _G.TRACE then io.stderr:write("[TRACE] Tier 3 fallback result: " .. tostring(handled) .. "\n") end
         if not handled then
-          -- Tier 2 failed — restore print and skip
+          -- Tier 3 failed — restore print and skip
           _G.print = old_print
           goto next_sub
         end
       else
-        -- No Tier 2 available -- original behaviour
+        -- No Tier 3 available -- original behaviour
         local question_words = { what = true, where = true, how = true, who = true, why = true }
         if question_words[verb] then
           print("Try 'feel' to explore by touch, or 'look' if you have light. Type 'help' for a full list of commands.")
@@ -685,7 +695,8 @@ function loop.run(context)
       _G.print = old_print
       if #response_lines > 0 then
         local entry = {
-          input = sub_input,
+          -- Bug reports should show what the player typed
+          input = #sub_commands == 1 and polite_line or sub_input,
           output = table.concat(response_lines, "\n"),
         }
         local transcript = context.transcript

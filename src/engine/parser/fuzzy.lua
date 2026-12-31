@@ -1,5 +1,5 @@
 -- engine/parser/fuzzy.lua
--- Tier 5: Fuzzy Noun Resolution
+-- Tier 6: Fuzzy Noun Resolution
 -- Owned by Smithers (UI Engineer). Pure functions, no side effects.
 --
 -- Provides fallback noun matching when exact keyword matching fails:
@@ -42,7 +42,7 @@ end
 ---------------------------------------------------------------------------
 -- Typo tolerance thresholds (per D-BUG018: no fuzzy on short words)
 -- ≤3 chars: exact only. 4 chars: distance ≤1. 5-7: distance ≤2. 8+: distance ≤2.
--- Tier 5 enhancement: allow single typo for 4-char words (e.g., "dor" → "door")
+-- Tier 6 enhancement: allow single typo for 4-char words (e.g., "dor" → "door")
 ---------------------------------------------------------------------------
 function fuzzy.max_typo_distance(word_len)
     if word_len <= 3 then return 0 end
@@ -364,7 +364,7 @@ function fuzzy.score_object(obj, parsed)
             end
         end
         if best_dist <= max_dist then
-            -- Tier 5: Score relative to max_dist so all accepted typos meet MIN_CONFIDENCE
+            -- Tier 6: Score relative to max_dist so all accepted typos meet MIN_CONFIDENCE
             return max_dist - best_dist + 3, "typo"
         end
     end
@@ -508,7 +508,7 @@ function fuzzy.correct_typo(keyword, visible)
 end
 
 ---------------------------------------------------------------------------
--- Tier 5 Enhancement: Confidence scoring
+-- Tier 6 Enhancement: Confidence scoring
 ---------------------------------------------------------------------------
 local MAX_SCORE = 10
 
@@ -525,7 +525,7 @@ fuzzy.MIN_CONFIDENCE = 0.3
 fuzzy.AUTO_ACCEPT = 0.7
 
 ---------------------------------------------------------------------------
--- Tier 5 Enhancement: Context-integrated scoring
+-- Tier 6 Enhancement: Context-integrated scoring
 -- Adds recency bonus from context_window as a tiebreaker.
 ---------------------------------------------------------------------------
 function fuzzy.score_with_context(obj, parsed, context_window)

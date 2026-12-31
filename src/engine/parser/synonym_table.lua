@@ -1,5 +1,5 @@
 -- engine/parser/synonym_table.lua
--- Manual POS-filtered synonyms for Tier 2 matching.
+-- Manual POS-filtered synonyms for Tier 3 matching.
 -- Format: canonical_verb = { synonym1, synonym2, ... }
 -- Per D2 decision: conservative 2-3 synonyms per term.
 --

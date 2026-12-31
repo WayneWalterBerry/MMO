@@ -1,6 +1,6 @@
-# Parser Tier 2: Phrase Matching
+# Parser Tier 3: Phrase Matching
 
-Tier 2 handles commands whose verb has no handler, even after typo correction. It finds the closest phrase in a prebuilt index and runs that phrase's verb and noun.
+Tier 3 handles commands whose verb has no handler, even after typo correction. It finds the closest phrase in a prebuilt index and runs that phrase's verb and noun.
 
 Algorithm, index format and build scripts: [embedding-system.md](embedding-system.md).
 
@@ -15,7 +15,7 @@ The loop calls `fallback` when `context.parser` is set. `src/main.lua` and `web/
 
 ## Behaviour
 
-- The input is the raw command, not the preprocessed one.
+- The input is the command as [Tier 1](parser-tier-1-politeness.md) left it, without Tier 2's preprocessing.
 - A match runs when its score is above the threshold (0.40) and the verb has a handler.
 - The handler receives the noun from the matched phrase, not the player's words.
 - Input without a recognisable verb is never matched.
@@ -27,7 +27,7 @@ The loop calls `fallback` when `context.parser` is set. `src/main.lua` and `web/
 | `destroy the mirror` | `break mirror` |
 | `frobnicate the candle` | no match |
 
-## Not applied to Tier 2 commands
+## Not applied to Tier 3 commands
 
 The handler is called directly, so these loop steps do not apply:
 
@@ -36,7 +36,7 @@ The handler is called directly, so these loop steps do not apply:
 - prerequisite planning
 - updating the last noun
 
-In E-rated worlds, violent verb handlers refuse Tier 2 matches too (`src/engine/rating.lua`).
+In E-rated worlds, violent verb handlers refuse Tier 3 matches too (`src/engine/rating.lua`).
 
 ## Failure output
 
@@ -46,5 +46,5 @@ With `--debug`, the best candidate and its score are shown instead.
 
 ## Related
 
-- [Tier 1](parser-tier-1-basic.md)
+- [Tier 2](parser-tier-2-basic.md)
 - [Pipeline overview](parser-pipeline-overview.md)

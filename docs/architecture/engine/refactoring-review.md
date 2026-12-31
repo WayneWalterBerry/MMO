@@ -397,7 +397,7 @@ Three tiers:
 | `goal_planner/queries.lua` | All `find_*` functions, `resolve_target()` | ~250 |
 | `goal_planner/init.lua` | Helpers, planners, public API | ~600 |
 
-The queries are independently useful (and could serve future Tier 2 NLP fallback). But the planners and core are tightly coupled — planners call queries, and the public API orchestrates planners. Don't over-split.
+The queries are independently useful (and could serve future Tier 3 NLP fallback). But the planners and core are tightly coupled — planners call queries, and the public API orchestrates planners. Don't over-split.
 
 ### Duplicated Utilities
 
@@ -418,7 +418,7 @@ The game loop is a single `loop.run(context)` function with clear phases:
 3. Input reading (headless/TUI/raw)
 4. Command parsing (preprocess → verb+noun)
 5. Pronoun resolution
-6. GOAP planning (optional Tier 3)
+6. GOAP planning (optional Tier 4)
 7. Verb dispatch
 8. FSM post-tick
 

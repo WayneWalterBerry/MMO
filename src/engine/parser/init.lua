@@ -1,13 +1,13 @@
 -- engine/parser/init.lua
--- Tier 2 parser module: wraps the embedding matcher for use in the game loop.
+-- Tier 3 parser module: wraps the embedding matcher for use in the game loop.
 -- Loads the embedding index at startup and exposes a fallback function
--- that the game loop calls when Tier 1 (rule-based verb dispatch) misses.
+-- that the game loop calls when Tier 2 (rule-based verb dispatch) misses.
 
 local embedding_matcher = require("engine.parser.embedding_matcher")
 
 local parser = {}
 
--- Minimum score to accept a Tier 2 match.
+-- Minimum score to accept a Tier 3 match.
 -- Jaccard scores are 0-1 ratios; BM25 scores are IDF-weighted sums.
 parser.THRESHOLD_JACCARD = 0.40
 parser.THRESHOLD_BM25 = 3.00
@@ -40,7 +40,7 @@ end
 
 ---------------------------------------------------------------------------
 -- fallback(instance, input_text, verb_handlers) -> handled (bool)
--- Called by the game loop when Tier 1 has no handler for the parsed verb.
+-- Called by the game loop when Tier 2 has no handler for the parsed verb.
 -- If a match is found above threshold AND a verb handler exists, executes it.
 -- Returns true if handled, false if the command should fail.
 ---------------------------------------------------------------------------
@@ -53,15 +53,15 @@ function parser.fallback(instance, input_text, context)
     local handler = context.verbs[verb]
     if handler then
       context.current_verb = verb
-      if _G.TRACE then io.stderr:write("[TRACE] Tier 2 dispatch: " .. verb .. "(" .. tostring(noun) .. ")\n") end
+      if _G.TRACE then io.stderr:write("[TRACE] Tier 3 dispatch: " .. verb .. "(" .. tostring(noun) .. ")\n") end
       if instance.diagnostic then
         io.stderr:write(string.format(
-          "[Parser] Tier 2 match: \"%s\" → %s %s (score: %.2f, phrase: \"%s\")\n",
+          "[Parser] Tier 3 match: \"%s\" → %s %s (score: %.2f, phrase: \"%s\")\n",
           input_text, verb, noun or "", score, phrase or ""
         ))
       end
       handler(context, noun or "")
-      if _G.TRACE then io.stderr:write("[TRACE] Tier 2 handler complete: " .. verb .. "\n") end
+      if _G.TRACE then io.stderr:write("[TRACE] Tier 3 handler complete: " .. verb .. "\n") end
       return true
     end
   end

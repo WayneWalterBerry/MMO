@@ -384,8 +384,8 @@ Try 'help' for a full list of commands.
 **Better Error (Diagnostic Mode):**
 ```
 > flibber the candle
-[Parser] Tier 1 miss: "flibber" not in verb table
-[Parser] Tier 2: best match "light" (score: 0.35, threshold: 0.40)
+[Parser] Tier 2 miss: "flibber" not in verb table
+[Parser] Tier 3: best match "light" (score: 0.35, threshold: 0.40)
 [Parser] No match found.
 
 I don't understand that. Try 'help' for a full list of commands.

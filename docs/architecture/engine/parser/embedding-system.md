@@ -1,8 +1,8 @@
-# Embedding Matcher (Tier 2)
+# Embedding Matcher (Tier 3)
 
 The embedding matcher turns input with an unknown verb into a `verb noun` pair by comparing it with a list of known phrases. It runs in pure Lua and compares words, not vectors, despite its name.
 
-For where it sits in the parser, see the [pipeline overview](parser-pipeline-overview.md) and [Tier 2](parser-tier-2-compound.md).
+For where it sits in the parser, see the [pipeline overview](parser-pipeline-overview.md) and [Tier 3](parser-tier-3-compound.md).
 
 ## Runtime files
 
@@ -94,7 +94,7 @@ The Lua parser reads neither file.
 ## Debugging and tests
 
 ```bash
-lua src/main.lua --debug   # Tier 2 matches, scores and phrases
+lua src/main.lua --debug   # Tier 3 matches, scores and phrases
 lua src/main.lua --trace   # entry and exit of every match
 lua test/run-tests.lua     # all tests
 lua test/parser/bench-tier2-benchmark.lua

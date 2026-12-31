@@ -14,7 +14,7 @@
 **Target State:** A / 95% alignment  
 **Philosophy:** The game should feel like talking to an AI — but cost nothing to run.
 
-This roadmap charts our path from "better than classic IF" to "feels like Copilot." The foundation is solid: GOAP prerequisite resolution, natural language preprocessing, and compound command chaining are genuine innovations. But gaps remain — mechanical error messages, missing politeness handling, question-form failures, and limited context memory create friction that breaks the conversational illusion.
+This roadmap charts our path from "better than classic IF" to "feels like Copilot." The foundation is solid: GOAP prerequisite resolution, natural language preprocessing, and compound command chaining are genuine innovations. But gaps remain — mechanical error messages, question-form failures, and limited context memory create friction that breaks the conversational illusion.
 
 This document defines what "feels like Copilot" means concretely, prioritizes improvements by impact/effort ratio, and establishes metrics to track progress.
 
@@ -54,21 +54,12 @@ No classic IF engine does this. This is zero-cost inference at human conversatio
 
 | Player Types | What Happens | Impact |
 |---|---|---|
-| `please open the drawer` | "please" becomes verb → no handler | ❌ HIGH |
-| `can I look under the bed?` | "can" becomes verb → no handler | ❌ HIGH |
 | `carefully examine the nightstand` | "carefully" becomes verb → fails | ❌ HIGH |
 | `look at the bed more closely` | noun = "bed more closely" → fails keyword match | ❌ HIGH |
 | `what's this?` | No natural language pattern → fails | ❌ MEDIUM |
 | `is the door locked?` | "is" becomes verb → no handler | ❌ MEDIUM |
 | `set fire to the candle` | No idiom mapping → fails | ❌ MEDIUM |
 | `examine everything` | "everything" not supported → fails | ❌ MEDIUM |
-
-**The Politeness Problem** — Players trained on conversational AI will type politely. None of these work:
-- `please look around`
-- `could you open the drawer?`
-- `can I take the match?`
-- `let me examine the bed`
-- `maybe I should look in the drawer`
 
 **The Adverb Problem** — Natural English uses adverbs constantly. Our preprocessor strips articles but never strips adverbs:
 - `carefully examine the nightstand` → "carefully" poisoned as verb
@@ -782,11 +773,12 @@ This is the Prime Directive made manifest.
 ## Related Documentation
 
 - **[Prime Directive Definition](../../../design/00-design-requirements.md)** — REQ-PRIME: The game should feel like talking to an AI
-- **[Parser Tier 1: Basic](parser-tier-1-basic.md)** — Exact verb dispatch (current implementation)
-- **[Parser Tier 2: Compound](parser-tier-2-compound.md)** — Embedding matcher (architectural issues identified)
-- **[Parser Tier 3: GOAP](parser-tier-3-goap.md)** — Goal planner (partially implemented)
-- **[Parser Tier 4: Context](parser-tier-4-context.md)** — Context window (design only, not implemented)
-- **[Parser Tier 5: SLM](parser-tier-5-fuzzy.md)** — Future vision (local embedding model)
+- **[Parser Tier 1: Politeness](parser-tier-1-politeness.md)** — Polite wording removal
+- **[Parser Tier 2: Basic](parser-tier-2-basic.md)** — Preprocessing and verb dispatch
+- **[Parser Tier 3: Phrase Matching](parser-tier-3-compound.md)** — Fallback for unknown verbs
+- **[Parser Tier 4: GOAP](parser-tier-4-goap.md)** — Goal planner
+- **[Parser Tier 5: Context](parser-tier-5-context.md)** — Context window
+- **[Parser Tier 6: Fuzzy Nouns](parser-tier-6-fuzzy.md)** — Inexact object names
 
 ---
 

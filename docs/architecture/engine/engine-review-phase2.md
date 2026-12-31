@@ -480,7 +480,7 @@ verbs/init.lua (registry)
 ### Parser Module Dependencies
 
 ```
-parser/init.lua (Tier 2 wrapper)
+parser/init.lua (Tier 3 wrapper)
   ├── parser/preprocess.lua      ← standalone (no internal deps)
   ├── parser/embedding_matcher.lua ← requires: json, bm25_data, synonym_table, context
   ├── parser/goal_planner.lua    ← requires: preprocess, presentation

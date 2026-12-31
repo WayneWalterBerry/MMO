@@ -24,7 +24,7 @@ This research answers 6 key questions and provides concrete implementation steps
 - **game-bundle.js:** 16 MB raw → ~2.3 MB gzip (12–15% compression ratio typical for JS)
 - **Composition:** 
   - Engine + meta code: ~560 KB
-  - Embedding index (Tier 2 parser): ~15.4 MB (96% of bundle)
+  - Embedding index (Tier 3 parser): ~15.4 MB (96% of bundle)
   - Adapter + utilities: ~40 KB
 
 ### Recommendation: YES — Split into 3 Bundles
@@ -34,7 +34,7 @@ This research answers 6 key questions and provides concrete implementation steps
 ```
 game-core.js        (~500 KB raw → ~150 KB gzip)
   ├── Fengari library (from CDN)
-  ├── Engine code (registry, FSM, verbs, parser Tier 1/3)
+  ├── Engine code (registry, FSM, verbs, parser Tier 2/4)
   ├── Meta-code (object definitions)
   └── Game adapter (coroutine bridge)
 
@@ -255,7 +255,7 @@ Web Workers can parse game-index.js off-main-thread, but:
 3. Fengari + core code loads (~100ms parse)
 4. Engine starts, shows terminal + "Enter your first command:"
 5. Browser fetches game-index.js in background (1.8s)
-6. Player types command, waits <100ms for Tier 2 parser to load if needed
+6. Player types command, waits <100ms for Tier 3 parser to load if needed
 ```
 
 **Perceived load time:** ~1.3s (instant terminal)  
@@ -362,7 +362,7 @@ console.log(`Time to interact: ${t3 - t0}ms`);
 |-----------|--------|-----------|
 | **Network complete (core)** | <1.5s on 4G | Fengari is small |
 | **Time to first input** | <2s | Player sees terminal immediately |
-| **Tier 2 parser loads** | <4s total | Acceptable wait before complex commands |
+| **Tier 3 parser loads** | <4s total | Acceptable wait before complex commands |
 | **Full game playable** | <6s total | Player can play without waiting |
 
 **Mobile constraints:**
@@ -434,7 +434,7 @@ Run Lighthouse (DevTools → Lighthouse tab):
 
 1. Add coroutine yield in game-adapter during parse
 2. Show "Loading..." text while engine initializes
-3. Add Tier 1 parser fallback if index not yet loaded
+3. Add Tier 2 parser fallback if index not yet loaded
 4. **Expected gain:** Better UX, no functional improvement (Phase 1 handles it)
 
 ### Phase 3 (Week 3+) — Service Worker Offline Caching

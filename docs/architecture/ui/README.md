@@ -13,7 +13,7 @@ The MMO UI layer handles all player interaction: input capture, command parsing,
 
 **Key Components:**
 1. **REPL Loop** — Read-Eval-Print Loop for command input/output
-2. **Parser Pipeline** — 5-tier system for interpreting player commands
+2. **Parser Pipeline** — 6-tier system for interpreting player commands
 3. **Display System** — Text formatting, word-wrapping, sensory presentation
 4. **Terminal UI** — Split-screen interface (optional) with status bar
 5. **Feedback Layer** — Success/failure messages, error reporting, disambiguation
@@ -46,12 +46,13 @@ The UI layer is governed by these design principles from the [Core Principles](.
 └──────────────────────────────────────────────────────────┘
                          ↓
 ┌──────────────────────────────────────────────────────────┐
-│  LAYER 2: PARSER PIPELINE (Tier 1-5)                     │
-│  - Tier 1: Preprocessing and verb dispatch                │
-│  - Tier 2: Phrase matching for unknown verbs              │
-│  - Tier 3: GOAP prerequisite planning                     │
-│  - Tier 4: Context window                                 │
-│  - Tier 5: Fuzzy object-name resolution                   │
+│  LAYER 2: PARSER PIPELINE (Tier 1-6)                     │
+│  - Tier 1: Politeness stripping                           │
+│  - Tier 2: Preprocessing and verb dispatch                │
+│  - Tier 3: Phrase matching for unknown verbs              │
+│  - Tier 4: GOAP prerequisite planning                     │
+│  - Tier 5: Context window                                 │
+│  - Tier 6: Fuzzy object-name resolution                   │
 └──────────────────────────────────────────────────────────┘
                          ↓
 ┌──────────────────────────────────────────────────────────┐
@@ -75,12 +76,12 @@ src/
     loop/
       init.lua               — REPL loop: read input → parse → dispatch → tick
     parser/
-      preprocess.lua         — Input normalization (Tier 1), with preprocess/
-      init.lua               — Tier 2 wrapper
-      embedding_matcher.lua  — Phrase matching (Tier 2)
-      goal_planner.lua       — GOAP backward-chaining (Tier 3)
-      context.lua            — Context window (Tier 4)
-      fuzzy.lua              — Fuzzy noun resolution (Tier 5)
+      preprocess.lua         — Input normalization (Tier 2), with preprocess/
+      init.lua               — Tier 3 wrapper
+      embedding_matcher.lua  — Phrase matching (Tier 3)
+      goal_planner.lua       — GOAP backward-chaining (Tier 4)
+      context.lua            — Context window (Tier 5)
+      fuzzy.lua              — Fuzzy noun resolution (Tier 6)
       json.lua               — JSON parser for the phrase index
     verbs/
       init.lua               — Verb handler registration
@@ -130,13 +131,14 @@ The Read-Eval-Print Loop (REPL) is the heartbeat of the UI. Each pass:
 
 | Tier | Job |
 |------|-----|
-| 1 | Normalize input and dispatch a known verb |
-| 2 | Match unknown verbs against a phrase index (BM25 and word similarity) |
-| 3 | Plan prerequisite actions (GOAP) |
-| 4 | Remember recent context ("it", "go back") |
-| 5 | Resolve inexact object names |
+| 1 | Remove polite and conversational wording |
+| 2 | Normalize input and dispatch a known verb |
+| 3 | Match unknown verbs against a phrase index (BM25 and word similarity) |
+| 4 | Plan prerequisite actions (GOAP) |
+| 5 | Remember recent context ("it", "go back") |
+| 6 | Resolve inexact object names |
 
-The numbers name the tiers; they are not the order of execution. Only Tier 2 is a fallback from Tier 1.
+The numbers name the tiers; they are not the order of execution. Only Tier 3 is a fallback from Tier 2.
 
 See the [parser docs](../engine/parser/README.md) for complete details.
 
@@ -259,7 +261,7 @@ instead?
 **Diagnostic Mode:**
 When `--debug` is active, phrase-matching results are shown:
 ```
-[Parser] Tier 2 match: "retrieve the candle" → get candle (score: 8.79, phrase: "get a tallow candle")
+[Parser] Tier 3 match: "retrieve the candle" → get candle (score: 8.79, phrase: "get a tallow candle")
 [Parser] No match found. Input: "frobnicate the candle" | No candidates.
 ```
 
@@ -315,7 +317,7 @@ context = {
   current_room   = room,          -- Player location
   player         = player,        -- Player state (hands, worn, skills)
   verbs          = verb_handlers, -- Verb dispatch table
-  parser         = parser_instance, -- Tier 2 phrase matcher
+  parser         = parser_instance, -- Tier 3 phrase matcher
   game_start_time = os.time(),    -- Real-world start time
   game_start_hour = presentation.GAME_START_HOUR, -- 2 AM
   on_tick        = tick_callback, -- Post-command tick
@@ -325,7 +327,7 @@ context = {
 
 **Context Usage:**
 - **Command parsing** — The loop sets `last_noun`, `tool_noun` and similar fields while processing a command
-- **Tier 4** — `parser/context.lua` keeps recent objects, discoveries and the previous room
+- **Tier 5** — `parser/context.lua` keeps recent objects, discoveries and the previous room
 - **Game Clock** — UI status bar shows game time (24x real-time speed)
 - **FSM Tick** — Post-command phase triggers timer countdowns (match burns, candle depletes)
 
@@ -351,7 +353,7 @@ Before dispatch, questions and phrases are rewritten into verb+noun:
 "use needle on cloth"   → "sew" "cloth with needle"
 ```
 
-See [Tier 1](../engine/parser/parser-tier-1-basic.md) for the full pipeline.
+See [Tier 2](../engine/parser/parser-tier-2-basic.md) for the full pipeline.
 
 ---
 

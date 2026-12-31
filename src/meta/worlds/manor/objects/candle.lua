@@ -35,7 +35,7 @@ return {
     burn_duration = 7200,      -- 2 hours game time in seconds
     remaining_burn = 7200,     -- Tracks partial burn across extinguish/relight cycles
 
-    -- Tier 3 goal planner prerequisites
+    -- Tier 4 goal planner prerequisites
     prerequisites = {
         light = {
             requires = { "fire_source" },

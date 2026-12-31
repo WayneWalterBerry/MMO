@@ -1,6 +1,6 @@
-# Parser Tier 4: Context Window
+# Parser Tier 5: Context Window
 
-Tier 4 remembers recent activity so players can refer back to it. Code: `src/engine/parser/context.lua`. The state is held in memory and is not saved.
+Tier 5 remembers recent activity so players can refer back to it. Code: `src/engine/parser/context.lua`. The state is held in memory and is not saved.
 
 ## State
 
@@ -10,7 +10,7 @@ Tier 4 remembers recent activity so players can refer back to it. Code: `src/eng
 | Search discoveries, newest first | 5 | `search/init.lua` |
 | Previous room | 1 | `verbs/movement.lua` |
 
-The game loop also keeps `context.last_noun`: the noun of the last successful Tier 1 command, or an object name typed on its own. When a command's noun has several words, the first is dropped.
+The game loop also keeps `context.last_noun`: the noun of the last successful Tier 2 command, or an object name typed on its own. When a command's noun has several words, the first is dropped.
 
 ## Resolution
 
@@ -44,5 +44,5 @@ The loop does not fill a missing noun for movement verbs, sense verbs, `examine`
 
 ## Related
 
-- [Tier 5](parser-tier-5-fuzzy.md)
+- [Tier 6](parser-tier-6-fuzzy.md)
 - [Pipeline overview](parser-pipeline-overview.md)

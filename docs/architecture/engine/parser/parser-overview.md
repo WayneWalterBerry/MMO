@@ -17,6 +17,9 @@ A command is a verb, optionally followed by a noun.
 | Input | Runs as |
 |-------|---------|
 | `could you please carefully open the drawer` | `open the drawer` |
+| `may I look around` | `look around` |
+| `I wonder if I can open the drawer` | `open the drawer` |
+| `hey, open the drawer, please` | `open the drawer` |
 | `I want to take the candle` | `take the candle` |
 | `opening the drawer` | `open the drawer` |
 | `what's in the drawer` | `examine drawer` |
@@ -53,7 +56,7 @@ Typing only an object's name, such as `matchbox` or `the mirror`, asks "What do 
 
 ## Preparation steps
 
-If a command needs a tool, or light for reading and writing, the game may perform the preparatory steps first, announced with "You'll need to prepare first...". See [Tier 3](parser-tier-3-goap.md).
+If a command needs a tool, or light for reading and writing, the game may perform the preparatory steps first, announced with "You'll need to prepare first...". See [Tier 4](parser-tier-4-goap.md).
 
 ## Mistakes and unknown words
 
@@ -80,10 +83,11 @@ Verb correction uses spelling only, so an unrelated word can be replaced: `gimme
 
 | Tier | Job |
 |------|-----|
-| [1](parser-tier-1-basic.md) | Normalize input and dispatch known verbs |
-| [2](parser-tier-2-compound.md) | Match unknown verbs against known phrases |
-| [3](parser-tier-3-goap.md) | Plan prerequisite actions |
-| [4](parser-tier-4-context.md) | Remember recent context |
-| [5](parser-tier-5-fuzzy.md) | Resolve inexact object names |
+| [1](parser-tier-1-politeness.md) | Remove polite and conversational wording |
+| [2](parser-tier-2-basic.md) | Normalize input and dispatch known verbs |
+| [3](parser-tier-3-compound.md) | Match unknown verbs against known phrases |
+| [4](parser-tier-4-goap.md) | Plan prerequisite actions |
+| [5](parser-tier-5-context.md) | Remember recent context |
+| [6](parser-tier-6-fuzzy.md) | Resolve inexact object names |
 
 The numbers are names, not the order of execution. No tier calls a language model.

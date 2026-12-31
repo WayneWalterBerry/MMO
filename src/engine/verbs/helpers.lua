@@ -21,7 +21,7 @@ local portal = require("engine.verbs.helpers.portal")
 
 -- Prime Directive: Helpful error messages
 local function err_not_found(ctx)
-    -- Tier 5: Show disambiguation prompt if fuzzy matching found multiple candidates
+    -- Tier 6: Show disambiguation prompt if fuzzy matching found multiple candidates
     if ctx and ctx.disambiguation_prompt then
         print(ctx.disambiguation_prompt)
         ctx.disambiguation_prompt = nil

@@ -713,7 +713,7 @@ function verbs.create()
 
     -- Consciousness gate: block all verbs while the player is unconscious.
     -- E-rating gate: refuse violent handlers in E-rated worlds. Gating the
-    -- handler covers Tier 2 matches, aliases and verbs that delegate to it.
+    -- handler covers Tier 3 matches, aliases and verbs that delegate to it.
     -- Cache wrappers by original function to preserve alias identity
     -- (e.g., handlers["i"] == handlers["inventory"]).
     local raw = {}

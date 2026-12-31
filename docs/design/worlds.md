@@ -364,7 +364,7 @@ return {
         design_notes = "The Manor is a training ground. Level 1 teaches "
                      .. "fundamental systems: navigating darkness, using senses "
                      .. "as primary tools, resource scarcity, FSM state changes, "
-                     .. "the parser's 5-tier resolution. Level 2 introduces "
+                     .. "the parser's 6-tier resolution. Level 2 introduces "
                      .. "more complex environments and the first real combat. "
                      .. "Level 3 deepens the mystery. By the time the player escapes "
                      .. "the Manor, they are competent.",

@@ -3,6 +3,7 @@
 
 local data = require("engine.parser.preprocess.data")
 local words = require("engine.parser.preprocess.words")
+local politeness = require("engine.parser.politeness")
 
 local core = {}
 
@@ -32,24 +33,9 @@ function core.normalize(text)
     return result
 end
 
--- Stage: strip_politeness
-function core.strip_politeness(text)
-    text = text:gsub("^please%s+", "")
-    text = text:gsub("^kindly%s+", "")
-    text = text:gsub("^could%s+you%s+", "")
-    text = text:gsub("^can%s+you%s+", "")
-    text = text:gsub("^would%s+you%s+mind%s+", "")
-    text = text:gsub("^would%s+you%s+", "")
-    text = text:gsub("^will%s+you%s+", "")
-    text = text:gsub("^let%s+me%s+", "")
-    text = text:gsub("^try%s+to%s+", "")
-    text = text:gsub("^attempt%s+to%s+", "")
-    text = text:gsub("^i%s+think%s+i'?ll%s+", "")
-    text = text:gsub("^maybe%s+i%s+should%s+", "")
-    text = text:gsub("^maybe%s+", "")
-    text = text:gsub("^perhaps%s+", "")
-    return text
-end
+-- Stages: strip_politeness, strip_preambles (BUG-036) — owned by Tier 1
+core.strip_politeness = politeness.strip_politeness
+core.strip_preambles = politeness.strip_preambles
 
 -- Stage: strip_adverbs (BUG-085)
 function core.strip_adverbs(text)
@@ -92,26 +78,6 @@ function core.strip_adverbs(text)
     return text
 end
 
--- Stage: strip_preambles (BUG-036)
-function core.strip_preambles(text)
-    for _ = 1, 10 do
-        local rest = text:match("^i%s+want%s+to%s+know%s+(.+)")
-            or text:match("^i%s+want%s+to%s+(.+)")
-            or text:match("^i%s+need%s+to%s+know%s+(.+)")
-            or text:match("^i%s+need%s+to%s+(.+)")
-            or text:match("^i'?d%s+like%s+to%s+know%s+(.+)")
-            or text:match("^i'?d%s+like%s+to%s+(.+)")
-            or text:match("^i%s+would%s+like%s+to%s+know%s+(.+)")
-            or text:match("^i%s+would%s+like%s+to%s+(.+)")
-            or text:match("^i'?ll%s+(.+)")
-            or text:match("^i%s+need%s+(.+)")
-            or text:match("^i%s+want%s+(.+)")
-        if not rest then break end
-        text = rest
-    end
-    return text
-end
-
 -- Stage: strip_gerunds (BUG-107)
 function core.strip_gerunds(text)
     local first, rest = text:match("^(%S+)%s+(.+)$")
@@ -129,8 +95,8 @@ end
 function core.strip_filler(text)
     for _ = 1, 10 do
         local prev = text
-        text = core.strip_preambles(text)
-        text = core.strip_politeness(text)
+        -- Tier 1 again: adverbs can hide wording, as in "carefully could you"
+        text = politeness.strip(text)
         text = core.strip_adverbs(text)
         text = core.strip_gerunds(text)
         if text == prev then break end

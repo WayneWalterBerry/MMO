@@ -1,12 +1,12 @@
-# Parser Tier 5: Fuzzy Noun Resolution
+# Parser Tier 6: Fuzzy Noun Resolution
 
-Tier 5 finds the object a player means when the words do not match exactly. Code: `src/engine/parser/fuzzy.lua`. No small language model is used.
+Tier 6 finds the object a player means when the words do not match exactly. Code: `src/engine/parser/fuzzy.lua`. No small language model is used.
 
 ## When it runs
 
 Verb handlers find objects with `find_visible` (`verbs/helpers/search.lua`), which tries:
 
-1. context references ([Tier 4](parser-tier-4-context.md))
+1. context references ([Tier 5](parser-tier-5-context.md))
 2. exact matching
 3. vague spatial references such as `thing on nightstand`
 4. `fuzzy.resolve`
@@ -48,5 +48,5 @@ The highest score wins. Among tied size or weight matches, the largest or smalle
 
 ## Related
 
-- [Tier 4](parser-tier-4-context.md)
+- [Tier 5](parser-tier-5-context.md)
 - [Pipeline overview](parser-pipeline-overview.md)

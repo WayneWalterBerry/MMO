@@ -20,11 +20,11 @@
 
 | File | Purpose | Notes |
 |------|---------|-------|
-| `src/engine/parser/init.lua` (69 lines) | Tier 2 parser wrapper | THRESHOLD=0.40. Diagnostic output to stderr |
+| `src/engine/parser/init.lua` (69 lines) | Tier 3 parser wrapper | THRESHOLD=0.40. Diagnostic output to stderr |
 | `src/engine/parser/preprocess.lua` (~190 lines) | **NEW** — NLP normalization + verb/noun parsing | Extracted from loop/init.lua. Add NLP patterns here |
-| `src/engine/parser/embedding_matcher.lua` (241 lines) | Tier 2 Jaccard+bonus matching engine | D-BUG018 implemented |
+| `src/engine/parser/embedding_matcher.lua` (241 lines) | Tier 3 Jaccard+bonus matching engine | D-BUG018 implemented |
 | `src/engine/parser/json.lua` (119 lines) | JSON decoder for embedding-index.json | Minimal but correct |
-| `src/engine/parser/goal_planner.lua` (442 lines) | Tier 3 GOAP backward-chaining planner | MAX_DEPTH=5 |
+| `src/engine/parser/goal_planner.lua` (442 lines) | Tier 4 GOAP backward-chaining planner | MAX_DEPTH=5 |
 | `src/engine/display.lua` (85 lines) | Word-wrap + UI routing | WIDTH=78 default |
 | `src/engine/ui/init.lua` (370 lines) | Split-screen ANSI terminal UI | 500-line scrollback |
 | `src/engine/ui/presentation.lua` (~160 lines) | **NEW** — Time, light, vision helpers | Single source of truth for time constants |
@@ -38,7 +38,7 @@
 | File | Smithers's Concern | Bart's Concern | Boundary |
 |------|-------------------|----------------|----------|
 | **`src/main.lua`** (~440 lines) | Welcome banner, `display.install()`, `ui.init()`, `parser_mod.init()`, CLI flags, `ui_status.create_updater()` call | Loader pipeline, registry, containment, player state, context, FSM init, `on_tick()` | Smithers: UI setup + status hookup. Bart: load/build + tick |
-| **`src/engine/loop/init.lua`** (~240 lines) | REPL I/O, parse pipeline via `preprocess` module, Tier 1→2→3 dispatch, quit, error messages | FSM tick phase, timed events, `on_tick` callback, game-over check | Parse pipeline and tick phase are cleanly separated sections |
+| **`src/engine/loop/init.lua`** (~240 lines) | REPL I/O, parse pipeline via `preprocess` module, Tier 2→3→4 dispatch, quit, error messages | FSM tick phase, timed events, `on_tick` callback, game-over check | Parse pipeline and tick phase are cleanly separated sections |
 | **`src/engine/verbs/init.lua`** (~4500 lines) | Text presentation, help, sensory verb output, error messages, pronoun resolution, presentation helpers via `require("engine.ui.presentation")` | All mutations, FSM, containment, tools, crafting, movement, sleep, clock | Presentation helpers extracted. Verb handlers still mix presentation + logic inline (see Remaining Tangling) |
 
 ---
@@ -123,8 +123,8 @@ Player Input
   ├─ parser/preprocess.lua: natural_language() → verb, noun (30+ patterns)
   ├─ parser/preprocess.lua: parse() → verb, noun (word split)
   ├─ loop/init.lua: Prepositional strip ("light X with Y" → "light X")
-  ├─ loop/init.lua: Tier 3 GOAP prerequisites
-  ├─ loop/init.lua: Tier 1 exact dispatch
-  ├─ parser/init.lua: Tier 2 fallback (Jaccard matching)
+  ├─ loop/init.lua: Tier 4 GOAP prerequisites
+  ├─ loop/init.lua: Tier 2 exact dispatch
+  ├─ parser/init.lua: Tier 3 fallback (Jaccard matching)
   └─ loop/init.lua: Error message
 ```

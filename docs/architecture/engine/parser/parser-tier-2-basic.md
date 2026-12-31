@@ -1,6 +1,8 @@
-# Parser Tier 1: Preprocessing and Verb Dispatch
+# Parser Tier 2: Preprocessing and Verb Dispatch
 
-Tier 1 turns a command into a verb and a noun, then calls the verb's handler.
+Tier 2 turns a command into a verb and a noun, then calls the verb's handler.
+
+The command arrives with polite wording already removed by [Tier 1](parser-tier-1-politeness.md).
 
 | Code | Role |
 |------|------|
@@ -27,7 +29,7 @@ Tier 1 turns a command into a verb and a noun, then calls the verb's handler.
 | # | Stage | Effect | Example |
 |---|-------|--------|---------|
 | 1 | `normalize` | Trim, lowercase, strip trailing `?` | `LOOK?` → `look` |
-| 2 | `strip_filler` | Preambles, politeness, adverbs, gerunds | `I want to take` → `take` |
+| 2 | `strip_filler` | Tier 1 wording, adverbs, gerunds | `carefully could you look` → `look` |
 | 3 | `strip_noun_modifiers` | `whole`, `entire`, `every`, `all of` | |
 | 4 | `strip_decorative_prepositions` | Trailing phrases such as `on my head` | |
 | 5 | `expand_idioms` | Table in `preprocess/data.lua` | `set down the candle` → `drop the candle` |
@@ -48,7 +50,7 @@ For each command the loop:
 
 1. Parses it with `natural_language`, falling back to `parse`.
 2. Asks "What do you want to do with the X?" if the text only names an object.
-3. Fills pronouns and missing nouns ([Tier 4](parser-tier-4-context.md)).
+3. Fills pronouns and missing nouns ([Tier 5](parser-tier-5-context.md)).
 4. Moves second objects out of the noun:
 
    | Verbs | Word | Context field |
@@ -58,9 +60,9 @@ For each command the loop:
    | `wash` | `in` | `wash_target` |
    | `apply`, `treat` | `to` | `apply_target` |
 
-5. Runs any prerequisite plan ([Tier 3](parser-tier-3-goap.md)).
+5. Runs any prerequisite plan ([Tier 4](parser-tier-4-goap.md)).
 6. Looks up `context.verbs[verb]`. If absent, it takes the closest verb by edit distance: at most 1 for words under 4 letters, otherwise 2. Ties are resolved in no fixed order. Articles are not corrected.
-7. Calls `handler(context, noun)`, or passes the command to [Tier 2](parser-tier-2-compound.md).
+7. Calls `handler(context, noun)`, or passes the command to [Tier 3](parser-tier-3-compound.md).
 
 Verb aliases are extra keys in the handler table that point to the same function.
 

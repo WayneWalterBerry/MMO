@@ -1,5 +1,5 @@
 -- engine/parser/context.lua
--- Context Window (Tier 4): Tracks recent interactions so the game remembers
+-- Context Window (Tier 5): Tracks recent interactions so the game remembers
 -- what the player just did. Maintains a stack of recently referenced objects,
 -- search discoveries, and previous room for "go back" support.
 --
@@ -113,7 +113,7 @@ function context_window.resolve(noun)
         return _stack[1]
     end
 
-    -- Tier 4: "the other one" → second most recent context object
+    -- Tier 5: "the other one" → second most recent context object
     if kw == "other one" or kw == "other" then
         if #_stack >= 2 then return _stack[2] end
         return nil
@@ -135,7 +135,7 @@ function context_window.resolve(noun)
 end
 
 ---------------------------------------------------------------------------
--- Tier 4: Command repeat ("again" / "do it again")
+-- Tier 5: Command repeat ("again" / "do it again")
 ---------------------------------------------------------------------------
 
 --- Record the last executed command (called after successful dispatch).
@@ -156,7 +156,7 @@ function context_window.resolve_repeat(text)
 end
 
 ---------------------------------------------------------------------------
--- Tier 4: Direction history
+-- Tier 5: Direction history
 ---------------------------------------------------------------------------
 
 --- Record the last movement direction.
@@ -170,7 +170,7 @@ function context_window.get_last_direction()
 end
 
 ---------------------------------------------------------------------------
--- Tier 4: Recency scoring (for Tier 5 fuzzy integration)
+-- Tier 5: Recency scoring (for Tier 6 fuzzy integration)
 ---------------------------------------------------------------------------
 
 --- Score an object by recency in the context stack.

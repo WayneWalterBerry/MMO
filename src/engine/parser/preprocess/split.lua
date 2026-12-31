@@ -2,6 +2,7 @@
 -- Command splitting helpers.
 
 local data = require("engine.parser.preprocess.data")
+local politeness = require("engine.parser.politeness")
 
 local split = {}
 
@@ -103,7 +104,8 @@ function split.split_compound(input)
             if not and_start then break end
 
             local after = remaining:sub(and_end + 1)
-            local next_word = after:match("^(%S+)")
+            -- "and please take the match" starts with a verb too
+            local next_word = politeness.strip(after):match("^(%S+)")
             if next_word and data.KNOWN_VERBS[next_word:lower()] then
                 best_pos = { start = and_start, finish = and_end }
                 break

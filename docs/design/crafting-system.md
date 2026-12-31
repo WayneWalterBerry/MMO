@@ -11,7 +11,7 @@
 
 The crafting system enables players to transform raw resources (butchered meat, silk bundles) into useful items through directed verb commands. It is implemented in Phase 4 across **WAVE-1** (butchery foundation), **WAVE-2** (loot tables for resource variety), and **WAVE-4** (silk crafting recipes).
 
-The system follows a **Tier 1 recipe-ID dispatch** model: players type `craft silk-rope` or `make silk-bandage` (recipe ID as noun), and the engine resolves via lookup table. Advanced syntaxes like `craft rope from silk` are deferred to Phase 5 (Tier 3 GOAP planner).
+The system follows a **recipe-ID dispatch** model at parser Tier 2: players type `craft silk-rope` or `make silk-bandage` (recipe ID as noun), and the engine resolves via lookup table. Advanced syntaxes like `craft rope from silk` are deferred to Phase 5 (Tier 4 GOAP planner).
 
 ---
 
@@ -138,7 +138,7 @@ Players can optimize based on immediate needs.
 
 Phase 4 WAVE-4 introduces spider silk bundles as loot from dead spiders. Silk is a rare, valuable resource. But silk bundles alone have no crafting use — they sit in inventory as cosmetic items.
 
-### The Solution: Tier 1 Crafting Recipes
+### The Solution: Recipe-ID Crafting
 
 The `craft` verb (expanded in WAVE-4) supports recipe-ID dispatch. Players type recipe name directly:
 
@@ -206,11 +206,11 @@ Single-use consumable item. When used:
 
 ---
 
-## 4. Crafting Syntax: Tier 1 Recipe-ID Dispatch
+## 4. Crafting Syntax: Recipe-ID Dispatch
 
 ### Model: Simple Recipe Lookup
 
-**Tier 1 (Phase 4):** Recipe ID as noun.
+**Parser Tier 2 (Phase 4):** Recipe ID as noun.
 
 ```
 > craft silk-rope
@@ -271,9 +271,9 @@ Before crafting executes:
 
 **Why not `craft rope from silk` syntax?**
 
-Answer: Requires **Tier 3 GOAP planner** to parse natural language ingredients. Phase 4 focuses on the crafting *mechanics*, not the parser. Recipe-ID dispatch is simple, fast, and extensible.
+Answer: Requires **Tier 4 GOAP planner** to parse natural language ingredients. Phase 4 focuses on the crafting *mechanics*, not the parser. Recipe-ID dispatch is simple, fast, and extensible.
 
-**Future Phase 5:** Tier 3 planner adds `craft [result] from [ingredients]` after semantic parsing foundation is stable.
+**Future Phase 5:** Tier 4 planner adds `craft [result] from [ingredients]` after semantic parsing foundation is stable.
 
 ---
 
@@ -302,7 +302,7 @@ Silk bundles are the **bottleneck resource**:
 
 ### Crafting Time
 
-Tier 1 recipes are **instantaneous** (no time advancement). This differs from butchery (5 minutes) and cooking (implicit time).
+These recipes are **instantaneous** (no time advancement). This differs from butchery (5 minutes) and cooking (implicit time).
 
 **Rationale:** Silk crafting is fine manual work, but simple and quick. Players don't wait; action feels immediate and satisfying.
 
@@ -412,7 +412,7 @@ Wolf corpse → butcher → wolf-meat (raw) → cook (fire) → cooked-wolf-meat
 
 | Limitation | Status | Phase |
 |-----------|--------|-------|
-| Recipe-ID syntax only | By design | P4 (Tier 1) |
+| Recipe-ID syntax only | By design | P4 |
 | No multi-step recipes | Deferred | P5+ (recipe composition) |
 | No recipe discovery | Deferred | P5+ (hint system) |
 | No craft failure chance | Deferred | P5+ (skill progression) |
@@ -427,7 +427,7 @@ Wolf corpse → butcher → wolf-meat (raw) → cook (fire) → cooked-wolf-meat
 |------|-----------|
 | **Crafting** | Player-driven transformation of ingredients into results using verb dispatch |
 | **Recipe** | Metadata table defining ingredients, tool requirement, narration, and result |
-| **Recipe ID** | Canonical name for recipe (e.g., `silk-rope`); used as noun in Tier 1 dispatch |
+| **Recipe ID** | Canonical name for recipe (e.g., `silk-rope`); used as noun in Tier 2 dispatch |
 | **Ingredient** | Resource consumed by recipe (e.g., silk-bundle) |
 | **Silk-bundle** | Loot item from dead spiders; crafting material for rope and bandages |
 | **Silk-rope** | Crafted item; immediate use in courtyard well puzzle; future binding/climbing |
@@ -441,4 +441,4 @@ Wolf corpse → butcher → wolf-meat (raw) → cook (fire) → cooked-wolf-meat
 - **Loot Tables** (`../../architecture/engine/loot-tables.md`) — Drops silk bundles and other loot on creature death
 - **Food System** (`food-system.md`) — Cooks butchered meat into nutrition
 - **Tools System** (`tools-system.md`) — Defines tool capabilities (butchering, fire_source, etc.)
-- **Parser Pipeline** (`../architecture/engine/parser/parser-pipeline-overview.md`) — Tier 1 recipe-ID dispatch
+- **Parser Pipeline** (`../architecture/engine/parser/parser-pipeline-overview.md`) — Tier 2 recipe-ID dispatch

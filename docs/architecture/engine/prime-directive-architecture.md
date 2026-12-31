@@ -10,7 +10,9 @@
 
 ## Pipeline Overview
 
-Player input flows through a well-defined sequence. The existing `preprocess.lua` pipeline is table-driven (11 stages), feeding into verb dispatch (`loop/init.lua`), with Tier 2 embedding fallback and Tier 3 GOAP planning as post-dispatch layers. The five new tiers slot into this pipeline at specific points.
+Player input flows through a well-defined sequence. The existing `preprocess.lua` pipeline is table-driven (11 stages), feeding into verb dispatch (`loop/init.lua`), with the embedding fallback and GOAP planning as post-dispatch layers. The five new tiers slot into this pipeline at specific points.
+
+The tier numbers in this document are its own work items, not the [parser tiers](parser/README.md).
 
 ### Current Flow (As-Built)
 
@@ -43,16 +45,16 @@ preprocess.parse()  →  verb, noun
     │
     ├─ Bare object name (typed words name an object, no verb)
     │     → "What do you want to do with the X?" and stop
-    ├─ Context resolution (pronouns, bare nouns, Tier 4)
+    ├─ Context resolution (pronouns, bare nouns, context window)
     ├─ Tool extraction ("with Y", "into Y")
     │
     ▼
-Tier 3: GOAP goal_planner.plan(verb, noun, ctx)
+GOAP: goal_planner.plan(verb, noun, ctx)
     │
     ▼
 Verb handler dispatch (ctx.verbs[verb])
     │
-    ├─ [on miss] → Tier 2: parser.fallback() → embedding matcher
+    ├─ [on miss] → parser.fallback() → embedding matcher
     │     (no verb word in the input → no match; it never guesses a verb)
     │
     ▼
@@ -101,7 +103,7 @@ Raw Input
     ▼
   Verb handler dispatch
     │
-    ├─ [on miss] → Tier 2 embedding fallback
+    ├─ [on miss] → embedding fallback
     │
     ▼
 ┌─────────────────────────────────────────────────────┐
@@ -287,7 +289,7 @@ M.match(text)   -- string → string|nil: returns "verb noun" or nil
 ### Module
 
 **No new module.** Enhances existing error paths across:
-- `src/engine/loop/init.lua` (Tier 2 fallback, unknown verb fallback)
+- `src/engine/loop/init.lua` (embedding fallback, unknown verb fallback)
 - `src/engine/parser/init.lua` (embedding matcher failure messages)
 - `src/engine/verbs/*.lua` (per-verb error messages)
 
@@ -301,7 +303,7 @@ Error messages are scattered across verb handlers as bare strings:
 - `"I don't understand that."` — most harmful message in the game
 - `"That's not something you can do here."` — generic, unhelpful
 
-The Tier 2 fallback in `parser/init.lua` (line 68) produces the generic `"I'm not sure what you mean."` for unmatched input.
+The embedding fallback in `parser/init.lua` (line 68) produces the generic `"I'm not sure what you mean."` for unmatched input.
 
 ### Architecture
 
@@ -454,7 +456,7 @@ local err = errors.context(errors.CATEGORY.NO_VERB, {
 print(errors.format(err))
 ```
 
-**3. Tier 2 failure** (parser/init.lua line 68) — Contextual failure message:
+**3. Embedding fallback failure** (parser/init.lua line 68) — Contextual failure message:
 
 ```lua
 -- BEFORE:

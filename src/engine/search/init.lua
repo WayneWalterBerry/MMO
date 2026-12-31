@@ -30,7 +30,7 @@ function search.set_on_tick(fn)
     _on_tick = fn
 end
 
--- Tier 4: Context window integration for search discoveries
+-- Tier 5: Context window integration for search discoveries
 local cw_ok, context_window = pcall(require, "engine.parser.context")
 if not cw_ok then context_window = nil end
 
@@ -217,7 +217,7 @@ function search.tick(ctx)
     -- Track found items
     if result.found and result.item then
         _state.found_items[#_state.found_items + 1] = result.item.id
-        -- Tier 4: push discovery to context window
+        -- Tier 5: push discovery to context window
         if context_window then
             context_window.push_discovery(result.item)
         end

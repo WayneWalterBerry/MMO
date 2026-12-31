@@ -10,12 +10,12 @@ M.traverse_effects = require("engine.traverse_effects")
 M.effects = require("engine.effects")
 M.materials = require("engine.materials")
 
--- Tier 4: Context window for recent interaction memory
+-- Tier 5: Context window for recent interaction memory
 local cw_ok, context_window = pcall(require, "engine.parser.context")
 if not cw_ok then context_window = nil end
 M.context_window = context_window
 
--- Tier 5: Fuzzy noun resolution (material, property, partial name, typo tolerance)
+-- Tier 6: Fuzzy noun resolution (material, property, partial name, typo tolerance)
 local fz_ok, fuzzy = pcall(require, "engine.parser.fuzzy")
 if not fz_ok then fuzzy = nil end
 M.fuzzy = fuzzy

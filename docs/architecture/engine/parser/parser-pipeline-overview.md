@@ -2,17 +2,18 @@
 
 How a line of player input becomes a verb handler call. This describes the code as it is built; where it differs from older design documents, the code wins.
 
-## 1. The five tiers
+## 1. The six tiers
 
 | Tier | Job | Code |
 |------|-----|------|
-| 1 | Normalize input and dispatch a known verb | `src/engine/parser/preprocess.lua`, `preprocess/`, `src/engine/loop/init.lua` |
-| 2 | Match unknown verbs against a phrase index | `src/engine/parser/init.lua`, `embedding_matcher.lua` |
-| 3 | Plan prerequisite actions (GOAP) | `src/engine/parser/goal_planner.lua` |
-| 4 | Remember recent context ("it", "go back") | `src/engine/parser/context.lua` |
-| 5 | Resolve inexact object names | `src/engine/parser/fuzzy.lua` |
+| 1 | Remove polite and conversational wording | `src/engine/parser/politeness.lua` |
+| 2 | Normalize input and dispatch a known verb | `src/engine/parser/preprocess.lua`, `preprocess/`, `src/engine/loop/init.lua` |
+| 3 | Match unknown verbs against a phrase index | `src/engine/parser/init.lua`, `embedding_matcher.lua` |
+| 4 | Plan prerequisite actions (GOAP) | `src/engine/parser/goal_planner.lua` |
+| 5 | Remember recent context ("it", "go back") | `src/engine/parser/context.lua` |
+| 6 | Resolve inexact object names | `src/engine/parser/fuzzy.lua` |
 
-**The numbers name the tiers; they are not the order of execution.** Only Tier 2 is a fallback from Tier 1. Tier 3 runs *before* the verb handler, Tier 4 is consulted at several points, and Tier 5 runs *inside* the handler when it looks up an object.
+**The numbers name the tiers; they are not the order of execution.** Tier 1 runs first. Only Tier 3 is a fallback from Tier 2. Tier 4 runs *before* the verb handler, Tier 5 is consulted at several points, and Tier 6 runs *inside* the handler when it looks up an object.
 
 No tier calls a language model at runtime.
 
@@ -22,34 +23,42 @@ No tier calls a language model at runtime.
 Input line
   │
   ▼
-Line handling ── option numbers, strip "?", split into commands
+Strip trailing "?"
+  │
+Tier 1: politeness.strip(line)
+  │
+Line handling ── option numbers, split into commands
   │
   ▼  (for each command)
-Tier 1: preprocess ──► verb, noun
+Tier 1: politeness.strip(command)
+  │
+Tier 2: preprocess ──► verb, noun
   │
   ├─ Bare object name, no verb? ──► "What do you want to do with the X?" (stop)
   │
-Tier 4: pronoun or missing noun ──► last noun
+Tier 5: pronoun or missing noun ──► last noun
   │
 Tool / target extraction ("with", "into", "in", "to")
   │
-Tier 3: goal_planner.plan() ──► run prerequisite steps, if any
+Tier 4: goal_planner.plan() ──► run prerequisite steps, if any
   │
 Is the verb known? (after typo correction)
-  ├─ yes ──► verb handler ──► object lookup: Tier 4, exact match, Tier 5
-  └─ no  ──► Tier 2: phrase match ──► verb handler, or "I'm not sure what you mean"
+  ├─ yes ──► verb handler ──► object lookup: Tier 5, exact match, Tier 6
+  └─ no  ──► Tier 3: phrase match ──► verb handler, or "I'm not sure what you mean"
 ```
 
 After all commands on the line, the loop ticks object state machines and other per-turn systems.
 
 ## 3. Line handling
 
-`loop/init.lua` does this before any tier:
+`loop/init.lua` does this to the whole line:
 
-1. A bare number picks an entry if the `options` menu is open.
-2. Trailing question marks are removed.
-3. `preprocess.split_commands` splits on commas, semicolons and "then", except inside double quotes.
-4. `preprocess.split_compound` splits on "and" only when the next word is a verb.
+1. Trailing question marks are removed.
+2. [Tier 1](parser-tier-1-politeness.md) removes polite wording.
+3. A bare number picks an entry if the `options` menu is open.
+4. `preprocess.split_commands` splits on commas, semicolons and "then", except inside double quotes.
+5. `preprocess.split_compound` splits on "and" only when the next word, after any polite wording, is a verb.
+6. Tier 1 runs on each command, and a command that is only filler is dropped from a multi-command line.
 
 | Input | Commands |
 |-------|----------|
@@ -59,7 +68,19 @@ After all commands on the line, the loop ticks object state machines and other p
 
 A 2-second CPU limit covers each line, and more than 50 commands on one line are rejected.
 
-## 4. Tier 1: preprocessing and verb dispatch
+## 4. Tier 1: politeness
+
+`politeness.strip` removes greetings, requests, hedges and wishes from the start of a command, and words such as "please" or "thank you" from the end. It never changes quoted text and never returns an empty command.
+
+| Input | Output |
+|-------|--------|
+| `may I look around` | `look around` |
+| `hey, open the drawer` | `open the drawer` |
+| `open the drawer, please` | `open the drawer` |
+
+Phrases and guards: [parser-tier-1-politeness.md](parser-tier-1-politeness.md).
+
+## 5. Tier 2: preprocessing and verb dispatch
 
 `preprocess.natural_language(input)` runs an ordered table of string transforms, `preprocess.pipeline`:
 
@@ -90,9 +111,9 @@ The verb is then looked up in `context.verbs`. If it is missing, the loop picks 
 
 Before anything can guess a verb, the loop checks whether the typed words only name an object (`registry:names_object`). `matchbox` or `the mirror` gets "What do you want to do with the matchbox?", and the name is remembered for "it".
 
-## 5. Tier 2: phrase matching
+## 6. Tier 3: phrase matching
 
-Runs only when the verb is still unknown. It receives the **raw command**, not the preprocessed one, and matches it against the phrases in `src/assets/parser/embedding-index.json`. Despite the file's name, no vectors are compared at runtime. See [embedding-system.md](embedding-system.md) for how the index is built.
+Runs only when the verb is still unknown. It receives the command **as Tier 1 left it**, without Tier 2's preprocessing, and matches it against the phrases in `src/assets/parser/embedding-index.json`. Despite the file's name, no vectors are compared at runtime. See [embedding-system.md](embedding-system.md) for how the index is built.
 
 `matcher:match` works like this:
 
@@ -114,7 +135,7 @@ Runs only when the verb is still unknown. It receives the **raw command**, not t
 
 The noun passed to the handler comes from the **matched phrase**, not from the player's words.
 
-## 6. Tier 3: goal planning
+## 7. Tier 4: goal planning
 
 `goal_planner.plan(verb, noun, context)` returns preparatory steps, or `nil` when none are needed (the usual case). It plans when:
 
@@ -128,7 +149,7 @@ For a compound line ending in a command that has a plan, only that last command 
 
 Planning is driven by object metadata (Principle 8). The `options` verb also uses the planner.
 
-## 7. Tier 4: context window
+## 8. Tier 5: context window
 
 `context.lua` keeps short-lived, unsaved state: the last 5 objects touched, the last 5 search discoveries, and the previous room.
 
@@ -139,7 +160,7 @@ Planning is driven by object metadata (Principle 8). The `options` verb also use
 | "the thing I found" → last discovery | `loop/init.lua`, object lookup |
 | "go back" → previous room | `verbs/movement.lua` |
 
-## 8. Tier 5: fuzzy noun resolution
+## 9. Tier 6: fuzzy noun resolution
 
 Verb handlers find objects through helpers in `verbs/helpers/search.lua`: context references first, then exact matching, then `fuzzy.resolve` over visible, held and worn objects.
 
@@ -153,9 +174,10 @@ Verb handlers find objects through helpers in `verbs/helpers/search.lua`: contex
 
 The highest score wins. A tie asks "Which do you mean: A or B?". Words of 3 letters or fewer are never typo-corrected. Some searches set `ctx._exact_only` to skip this tier.
 
-## 9. Known gaps
+## 10. Known gaps
 
-- **Tier 2 threshold.** `scoring_mode` is never set, so the Jaccard threshold (0.40) is applied to BM25 sums, which are often far higher. It rejects very little. The same omission leaves the context recency boost (`phase3` mode) off outside tests.
+- **A lone courtesy word can run a verb.** `please` on its own is typo-corrected into an unrelated verb ([#535](https://github.com/WayneWalterBerry/MMO/issues/535)).
+- **Tier 3 threshold.** `scoring_mode` is never set, so the Jaccard threshold (0.40) is applied to BM25 sums, which are often far higher. It rejects very little. The same omission leaves the context recency boost (`phase3` mode) off outside tests.
 - **"again" does nothing.** `context.lua` implements command repeat and direction history, but the game loop never calls them.
 - **Unused code.** `idioms.lua`, `questions.lua`, `fuzzy.correct_typo`, `fuzzy.score_with_context` and the `MIN_CONFIDENCE` / `AUTO_ACCEPT` constants are not used by the game.
 - **Verb typo ties are random.** `lok` can become `look` or `lock`.
@@ -164,18 +186,18 @@ The highest score wins. A tie asks "Which do you mean: A or B?". Words of 3 lett
 - **BM25 data is behind the index.** `bm25_data.lua` was generated from 11,131 phrases; the index has 11,755. The generator it names, `scripts/add_missing_objects.py`, is not in the repository.
 - **Web download.** The web build fetches the embedding vectors, which the Lua parser does not read.
 
-## 10. Debugging and tests
+## 11. Debugging and tests
 
 ```bash
-lua src/main.lua --debug     # show Tier 2 matches and scores
+lua src/main.lua --debug     # show Tier 3 matches and scores
 lua src/main.lua --trace     # trace the whole pipeline to stderr
 lua test/run-tests.lua       # includes test/parser/
 ```
 
 ## Related documents
 
-- [embedding-system.md](embedding-system.md): the Tier 2 matcher and index
+- [embedding-system.md](embedding-system.md): the Tier 3 matcher and index
 - [What the player can type](parser-overview.md)
-- Tiers: [1](parser-tier-1-basic.md), [2](parser-tier-2-compound.md), [3](parser-tier-3-goap.md), [4](parser-tier-4-context.md), [5](parser-tier-5-fuzzy.md)
+- Tiers: [1](parser-tier-1-politeness.md), [2](parser-tier-2-basic.md), [3](parser-tier-3-compound.md), [4](parser-tier-4-goap.md), [5](parser-tier-5-context.md), [6](parser-tier-6-fuzzy.md)
 - [Prime Directive architecture](../prime-directive-architecture.md)
 - [Parser tiers design spec](../../../design/prime-directive-tiers.md): uses its own tier numbering

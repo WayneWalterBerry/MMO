@@ -1,7 +1,7 @@
 -- engine/parser/goal_planner.lua
--- Tier 3→6: backward-chaining prerequisite resolver.
+-- Parser Tier 4: backward-chaining prerequisite resolver.
 -- Fires when a verb+object has unmet tool/capability requirements.
--- Builds a plan of preparatory steps, executes them through Tier 1 dispatch.
+-- Builds a plan of preparatory steps, executes them through Tier 2 dispatch.
 --
 -- Tier 6: Generalized GOAP — property-based goal matching.
 -- Goals are defined by requirement properties (needs_light, needs_key,
@@ -460,7 +460,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Backward chaining: build steps to obtain fire_source specifically
--- (Preserved from Tier 3 — handles match/striker complexity)
+-- (Preserved from the original planner — handles match/striker complexity)
 ---------------------------------------------------------------------------
 local function plan_fire_source(ctx, visited, depth)
     -- Drop any spent/terminal matches from hands
@@ -796,7 +796,7 @@ local STEP_NARRATION = {
     drop  = function(_)    return nil end,   -- silent helper step
 }
 
---- Execute planned steps through Tier 1 dispatch. Returns true on success.
+--- Execute planned steps through Tier 2 dispatch. Returns true on success.
 --- Issue #17: Each step now narrates what's happening so the player sees
 --- every intermediate action, not just the final result.
 function goal_planner.execute(steps, ctx)

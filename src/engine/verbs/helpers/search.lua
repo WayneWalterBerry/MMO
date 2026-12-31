@@ -424,7 +424,7 @@ end
 
 -- Wrap find_visible with pronoun resolution ("it", "one", "that", "this") and
 -- last-object tracking for compound command support.
--- Tier 4: Also resolves "the thing I found" from search discoveries,
+-- Tier 5: Also resolves "the thing I found" from search discoveries,
 -- and pushes found objects to the context window stack.
 do
     local _find_visible = find_visible
@@ -432,7 +432,7 @@ do
         if not keyword or keyword == "" then return nil end
         local kw = keyword:lower()
             :gsub("^the%s+", ""):gsub("^a%s+", ""):gsub("^an%s+", "")
-        -- Tier 4: try context window resolution first (pronouns + discovery refs)
+        -- Tier 5: try context window resolution first (pronouns + discovery refs)
         if core.context_window then
             local cw_obj = core.context_window.resolve(kw)
             if cw_obj then
@@ -454,7 +454,7 @@ do
             ctx.last_object_surface = surface
             ctx.known_objects = ctx.known_objects or {}
             ctx.known_objects[obj.id] = true
-            -- Tier 4: push to context window stack
+            -- Tier 5: push to context window stack
             if core.context_window then
                 core.context_window.push(obj)
             end
@@ -512,7 +512,7 @@ do
             end
         end
 
-        -- Tier 5: Fuzzy noun resolution fallback (only when exact match fails)
+        -- Tier 6: Fuzzy noun resolution fallback (only when exact match fails)
         -- BUG-146 (#46): Skip fuzzy when caller needs exact-only (e.g., search
         -- scope detection). Fuzzy "match"→"mat" causes search to target the rug
         -- instead of doing a room-wide search for "match".

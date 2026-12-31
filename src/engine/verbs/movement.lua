@@ -110,7 +110,7 @@ function M.register(handlers)
             return
         end
 
-        -- Tier 4: "go back" → return to previous room
+        -- Tier 5: "go back" → return to previous room
         if clean == "back" or clean == "back to where i was" then
             if not context_window then
                 print("You can't go back — you haven't been anywhere else.")
@@ -434,7 +434,7 @@ function M.register(handlers)
         end
     end
 
-    -- Tier 4: "back" and "return" as standalone verbs
+    -- Tier 5: "back" and "return" as standalone verbs
     handlers["back"] = function(ctx, noun)
         handle_movement(ctx, "back")
     end
