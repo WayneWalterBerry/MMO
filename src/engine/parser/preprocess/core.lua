@@ -39,6 +39,14 @@ core.strip_preambles = politeness.strip_preambles
 
 -- Stage: strip_adverbs (BUG-085)
 function core.strip_adverbs(text)
+    -- "look [more] closely at X" and trailing "[a little] more closely" (#541)
+    for _, adverb in ipairs({ "closely", "carefully", "thoroughly" }) do
+        for _, degree in ipairs({ "a%s+little%s+more%s+", "a%s+bit%s+more%s+", "more%s+" }) do
+            text = text:gsub("%s+" .. degree .. adverb .. "$", "")
+            text = text:gsub("^look%s+" .. degree .. adverb .. "%s+at%s+", "look at ")
+        end
+        text = text:gsub("^look%s+" .. adverb .. "%s+at%s+", "look at ")
+    end
     -- Leading adverbs
     text = text:gsub("^carefully%s+", "")
     text = text:gsub("^closely%s+", "")

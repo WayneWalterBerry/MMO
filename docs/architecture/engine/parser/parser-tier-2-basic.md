@@ -29,13 +29,13 @@ The command arrives with polite wording already removed by [Tier 1](parser-tier-
 | # | Stage | Effect | Example |
 |---|-------|--------|---------|
 | 1 | `normalize` | Trim, lowercase, strip trailing `?` | `LOOK?` → `look` |
-| 2 | `strip_filler` | Tier 1 wording, adverbs, gerunds | `carefully could you look` → `look` |
+| 2 | `strip_filler` | Tier 1 wording, adverbs, gerunds | `look at the bed more closely` → `look at the bed` |
 | 3 | `strip_noun_modifiers` | `whole`, `entire`, `every`, `all of` | |
 | 4 | `strip_decorative_prepositions` | Trailing phrases such as `on my head` | |
 | 5 | `expand_idioms` | Table in `preprocess/data.lua` | `set down the candle` → `drop the candle` |
-| 6 | `transform_questions` | Questions to commands | `where is the key` → `find key` |
+| 6 | `transform_questions` | Questions to commands | `is the door locked` → `examine the door` |
 | 7 | `transform_look_patterns` | `look at`, `peek`, `check` | `look at the mirror` → `examine the mirror` |
-| 8 | `transform_search_phrases` | `search`, `hunt`, `rummage`, `find` | `rummage for matches` → `search match` |
+| 8 | `transform_search_phrases` | `search`, `hunt`, `rummage`, `find`, `examine everything` | `examine everything` → `search around` |
 | 9 | `transform_compound_actions` | Two-object and phrasal verbs | `use needle on cloak` → `sew cloak with needle` |
 | 10 | `transform_movement` | Sleep, stairs, clock, return | `go to bed` → `sleep` |
 | 11 | `strip_possessives` | `my`, `your` after the verb | |
@@ -48,7 +48,7 @@ A stage is added with `table.insert(preprocess.pipeline, position, stage)`. Sett
 
 For each command the loop:
 
-1. Parses it with `natural_language`, falling back to `parse`.
+1. Parses it with `natural_language`, falling back to `parse`. `what's this` and `what is that` become `examine` on the newest object (or `last_noun`) if it is still in reach, otherwise `look`.
 2. Asks "What do you want to do with the X?" if the text only names an object.
 3. Fills pronouns and missing nouns ([Tier 5](parser-tier-5-context.md)).
 4. Moves second objects out of the noun:
@@ -61,7 +61,7 @@ For each command the loop:
    | `apply`, `treat` | `to` | `apply_target` |
 
 5. Runs any prerequisite plan ([Tier 4](parser-tier-4-goap.md)).
-6. Looks up `context.verbs[verb]`. If absent, it takes the closest verb by edit distance: at most 1 for words under 4 letters, otherwise 2. Ties are resolved in no fixed order. Articles are not corrected.
+6. Looks up `context.verbs[verb]`. If absent, it takes the closest verb by edit distance: at most 1 for words under 4 letters, otherwise 2. On a tie, a single harmless verb (such as `look`) wins; otherwise the player is asked about two or three choices. Articles are not corrected.
 7. Calls `handler(context, noun)`, or passes the command to [Tier 3](parser-tier-3-compound.md).
 
 Verb aliases are extra keys in the handler table that point to the same function.

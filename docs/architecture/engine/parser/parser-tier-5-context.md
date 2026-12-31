@@ -10,7 +10,7 @@ Tier 5 remembers recent activity so players can refer back to it. Code: `src/eng
 | Search discoveries, newest first | 5 | `search/init.lua` |
 | Previous room | 1 | `verbs/movement.lua` |
 
-The game loop also keeps `context.last_noun`: the noun of the last successful Tier 2 command, or an object name typed on its own. When a command's noun has several words, the first is dropped.
+The game loop also keeps `context.last_noun`: the noun of the last successful Tier 2 command, or an object name typed on its own. When a command's noun has several words, the first is dropped. The `around` of `search around` is not recorded.
 
 ## Resolution
 
@@ -21,6 +21,7 @@ The game loop also keeps `context.last_noun`: the noun of the last successful Ti
 | `it`, `that`, `this`, `one` | Newest object | Object lookup |
 | `other`, `other one` | Second newest object | Object lookup |
 | `the thing I found` and similar | Latest discovery | Loop and object lookup |
+| `what's this`, `what is that` | `examine` on the newest object (or `last_noun`) in reach, otherwise `look` | Loop |
 | `go back` | Previous room | Movement |
 
 The loop does not fill a missing noun for movement verbs, sense verbs, `examine`, `drop`, or commands such as `inventory`, `help`, `sleep` and `wait`.

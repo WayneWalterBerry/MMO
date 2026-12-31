@@ -15,6 +15,7 @@ local preprocess = require("engine.parser.preprocess")
 -- Tier 1: conversational wording is removed before anything reads the words
 local politeness = require("engine.parser.politeness")
 local rating = require("engine.rating")
+local find_visible = require("engine.verbs.helpers").find_visible
 
 -- Tier 4: goal-oriented prerequisite planner (optional module)
 local planner_ok, goal_planner = pcall(require, "engine.parser.goal_planner")
@@ -41,6 +42,11 @@ local HARMLESS_VERBS = {
 }
 -- With more equally close verbs than this, a typo is not worth asking about
 local MAX_TYPO_CHOICES = 3
+
+local WHAT_IS_THIS = {
+  ["whats this"] = true, ["what is this"] = true,
+  ["whats that"] = true, ["what is that"] = true,
+}
 
 -- BUG-060: Pronouns that resolve to the last referenced noun
 -- Tier 5: Added discovery reference patterns
@@ -384,6 +390,22 @@ function loop.run(context)
         if _G.TRACE then io.stderr:write("[TRACE] parse fallback => verb=" .. tostring(verb) .. " noun=" .. tostring(noun) .. "\n") end
       end
       
+      -- "what's this?" asks about the object last touched, if it is still
+      -- here; with no such object it means "look around" (#542)
+      if WHAT_IS_THIS[(sub_input:lower():gsub("[^%w%s]", ""))] then
+        verb, noun = "look", ""
+        local recent = context_window and context_window.peek()
+        local subject = recent and recent.id or context.last_noun
+        if subject then
+          local exact_only = context._exact_only
+          context._exact_only = true
+          if find_visible(context, subject) then
+            verb, noun = "examine", subject
+          end
+          context._exact_only = exact_only
+        end
+      end
+
       -- Issue #436: If raw input is just a number, give helpful context message
       if not verb or verb == "" then
         local num = tonumber(sub_input)
@@ -708,7 +730,8 @@ function loop.run(context)
             context.sound_manager:trigger(sound_obj, "on_verb_" .. verb)
         end
         -- BUG-060: Update last_noun after successful handler with a real noun
-        if noun ~= "" and not no_noun_verbs[verb] then
+        -- ("around" in "search around" is not an object)
+        if noun ~= "" and noun ~= "around" and not no_noun_verbs[verb] then
           -- Strip prepositions for context: "in wardrobe" → "wardrobe"
           local bare = noun:match("^%a+%s+(.+)$")
           context.last_noun = bare or noun

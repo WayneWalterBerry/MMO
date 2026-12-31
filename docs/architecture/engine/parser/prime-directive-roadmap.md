@@ -50,22 +50,6 @@ No classic IF engine does this. This is zero-cost inference at human conversatio
 
 ### Gaps: What Feels Like Zork 💥
 
-**Catastrophic Failures** (inputs that should work but don't):
-
-| Player Types | What Happens | Impact |
-|---|---|---|
-| `carefully examine the nightstand` | "carefully" becomes verb → fails | ❌ HIGH |
-| `look at the bed more closely` | noun = "bed more closely" → fails keyword match | ❌ HIGH |
-| `what's this?` | No natural language pattern → fails | ❌ MEDIUM |
-| `is the door locked?` | "is" becomes verb → no handler | ❌ MEDIUM |
-| `set fire to the candle` | No idiom mapping → fails | ❌ MEDIUM |
-| `examine everything` | "everything" not supported → fails | ❌ MEDIUM |
-
-**The Adverb Problem** — Natural English uses adverbs constantly. Our preprocessor strips articles but never strips adverbs:
-- `carefully examine the nightstand` → "carefully" poisoned as verb
-- `look more closely at the bed` → "more closely" poisons noun
-- `quickly take the match` → "quickly" becomes verb
-
 **Mechanical Error Messages** — Most failures produce Zork-style punishment:
 - `"You don't see that here."` — No help, no suggestion (Grade: D)
 - `"You can't light that."` — Doesn't explain fire source needed (Grade: D)

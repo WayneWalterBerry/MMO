@@ -115,6 +115,14 @@ function phrases.transform_questions(text)
         return "search " .. is_there_bare
     end
 
+    -- "is the door locked?": look at the object, which shows its state (#543)
+    for _, state in ipairs({ "locked", "unlocked", "open", "closed" }) do
+        local subject = text:match("^is%s+(.+)%s+" .. state .. "$")
+        if subject then
+            return "examine " .. (subject:gsub("%s+still$", ""))
+        end
+    end
+
     local do_you_see = text:match("^do%s+you%s+see%s+an?%s+(.+)$")
     if do_you_see then
         return "search " .. do_you_see
@@ -307,8 +315,26 @@ local function singularize_target(noun)
     return noun
 end
 
+-- What may follow "everything" and still mean the whole room.
+-- "in here" arrives as "in": "here" is stripped earlier.
+local WHOLE_ROOM = {
+    [""] = true, [" around"] = true, [" around me"] = true,
+    [" in the room"] = true, [" in"] = true,
+}
+
 -- Stage: transform_search_phrases
 function phrases.transform_search_phrases(text)
+    -- "examine everything": sweep the room, which also works in the dark (#545)
+    local object = text:match("^examine%s+(.+)$") or text:match("^inspect%s+(.+)$")
+        or text:match("^x%s+(.+)$")
+    if object then
+        local rest = object:match("^everything(.*)$") or object:match("^anything(.*)$")
+            or object:match("^all(.*)$")
+        if rest and WHOLE_ROOM[rest] then
+            return "search around", true
+        end
+    end
+
     if text:match("^grope%s+around%s+")
         or text:match("^feel%s+around%s+") then
         return "feel", true
