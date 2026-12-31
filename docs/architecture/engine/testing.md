@@ -1,116 +1,83 @@
-# Parser Unit Test Framework
+# Test Architecture
 
-**Author:** Bart (Architect)  
-**Date:** 2026-03-21  
-**Status:** Active
+Tests are pure Lua with no external dependencies, so they run anywhere the engine runs. They gate deployment.
 
-## Overview
-
-Pure-Lua unit test framework for the MMO parser pipeline. No external dependencies — runs anywhere Lua is installed. Tests must pass before deployment.
-
-## Directory Structure
+## Layout
 
 ```
 test/
-├── run-tests.lua          # Test runner — discovers and runs all test files
-├── run-before-deploy.ps1  # Pre-deploy gate: tests → build
-└── parser/
-    ├── test-helpers.lua    # Framework: test(), assert_eq, assert_truthy, etc.
-    ├── test-preprocess.lua # Tests for engine/parser/preprocess.lua
-    └── test-context.lua    # Tests for context retention + verb dispatch
+├── run-tests.lua            test runner
+├── run-before-deploy.ps1    pre-deploy gate
+├── parser/
+│   └── test-helpers.lua     the test framework
+└── <area>/                  verbs, inventory, search, fsm, creatures, rooms, ...
+    └── test-*.lua
 ```
 
-## Running Tests
+Test directories are organized by area of behavior. The runner scans an explicit list of them, so a new directory has to be added to that list.
+
+## Running
 
 From the repository root:
 
 ```bash
-lua test/run-tests.lua
+lua test/run-tests.lua                        # everything
+lua test/parser/test-preprocess.lua           # one file
+lua test/run-tests.lua --shard creatures      # one group of directories
+lua test/run-tests.lua --changed              # areas affected by the git diff
+lua test/run-tests.lua --verbose              # show every PASS and FAIL line
+lua test/run-tests.lua --bench                # include bench-*.lua files
 ```
 
-Or run a single test file:
+Shards (`parser`, `verbs`, `creatures`, `rooms`, `search`, `other`) let CI run groups in parallel.
 
-```bash
-lua test/parser/test-preprocess.lua
-```
+## How a Test File Works
 
-Pre-deploy (tests + engine build):
-
-```powershell
-powershell test/run-before-deploy.ps1
-```
-
-## Writing Tests
-
-### Test File Convention
-
-- Files in `test/parser/` matching `test-*.lua` are auto-discovered
-- Each file is a standalone Lua script (runs as subprocess for isolation)
-- Exit code 0 = all passed, 1 = failures
-
-### Framework API
-
-```lua
-local h = require("test.parser.test-helpers")
-
-h.suite("Section Name")           -- prints section header
-h.test("description", function()  -- runs fn in pcall, reports pass/fail
-    -- test body
-end)
-
-h.assert_eq(expected, actual, msg)  -- strict equality
-h.assert_truthy(val, msg)           -- val must not be nil/false
-h.assert_nil(val, msg)              -- val must be nil
-h.assert_no_error(fn, msg)          -- fn must not throw
-
-local failures = h.summary()        -- prints results, returns failure count
-os.exit(failures > 0 and 1 or 0)    -- exit with appropriate code
-```
-
-### Package Path Setup
-
-Each test file must set up the package path to find engine modules:
+Each `test-*.lua` file is a standalone script that the runner executes as a subprocess. Isolation is the point: module state and globals cannot leak between files. A file exits `0` when everything passes and `1` otherwise.
 
 ```lua
 local script_dir = arg[0]:match("(.+)[/\\][^/\\]+$") or "."
 package.path = script_dir .. "/../../src/?.lua;"
              .. script_dir .. "/../../src/?/init.lua;"
+             .. script_dir .. "/../parser/?.lua;"
              .. package.path
+
+local h = require("test-helpers")
+
+h.suite("Section name")
+h.test("description", function()
+    h.assert_eq(expected, actual, "message")
+end)
+
+os.exit(h.summary() > 0 and 1 or 0)
 ```
 
-### Mock Context for Verb Tests
+| Function | Purpose |
+|----------|---------|
+| `suite(name)` | Section header |
+| `test(name, fn)` | Run `fn` under `pcall`; report pass or fail |
+| `assert_eq(expected, actual, msg)` | Strict equality |
+| `assert_truthy(val, msg)` | Not `nil` or `false` |
+| `assert_nil(val, msg)` | Is `nil` |
+| `assert_no_error(fn, msg)` | `fn` does not throw |
+| `summary()` | Print results; return the failure count |
+| `reset()` | Clear counters |
 
-Context tests that exercise verb handlers need a minimal mock world:
+## Testing Verbs
+
+Verb tests build a minimal world and call handlers directly. The context needs at least a registry, a `current_room`, a `player` (hands, worn, skills) and the game clock fields (`game_start_time`, `time_offset`):
 
 ```lua
-local ctx = make_context({
-    { id = "wardrobe", name = "wardrobe", keywords = {"wardrobe"},
-      _state = "closed", states = { ... } }
-})
-local ok = load_verbs(ctx)  -- loads engine/verbs
-ctx.verbs["open"](ctx, "wardrobe")
+local handlers = require("engine.verbs").create()
+handlers["open"](ctx, "wardrobe")
 ```
 
-Required context fields: `registry`, `current_room`, `player` (with hands/worn/skills), `game_start_time`, `time_offset`.
+For end-to-end runs of the game itself, use `--headless`, which disables the TUI and prompts and ends each response with `---END---`.
 
-## Test Coverage
+## Pre-Deploy Gate
 
-### test-preprocess.lua (22 tests)
-- `preprocess.parse()`: verb/noun splitting, whitespace, casing, pronoun handling
-- `preprocess.natural_language()`: question patterns (inventory, look, time), preamble stripping, verb aliases (BUG-049), edge cases
+`test/run-before-deploy.ps1`:
 
-### test-context.lua (4 tests)
-- Pronoun resolution: "examine X" then "open it" → resolves to X
-- Context retention bug: bare "open" after "search wardrobe" (documents known bug)
-- "search everything" crash protection
-- BUG-049: "pry" aliased to "open"
-
-## Pre-Deploy Integration
-
-`test/run-before-deploy.ps1` enforces the gate:
-
-1. Runs `lua test/run-tests.lua`
-2. If tests fail → exit 1 (deploy blocked)
-3. If tests pass → runs `web/build-engine.ps1`
-
-CI/CD should call `run-before-deploy.ps1` instead of `build-engine.ps1` directly.
+1. Runs the mutation edge check (`scripts/mutation-edge-check.lua`); informational only.
+2. Runs the whole test suite; any failure blocks the deploy.
+3. Builds the web engine with `web/build-engine.ps1`.

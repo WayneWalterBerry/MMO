@@ -1,147 +1,90 @@
 # Player Movement
 
-**Version:** 1.0  
-**Extracted from:** 00-architecture-overview.md  
-**Purpose:** Specify how player movement works, exit systems, and location tracking.
-
----
-
-## Overview
-
-Player movement is the primary way players navigate between rooms. The movement system is unified through a single `handle_movement` handler that routes all directional verbs.
+All movement goes through one handler, `handle_movement` in `src/engine/verbs/movement.lua`.
 
 ---
 
 ## Movement Verbs
 
-**Supported Directions:** NORTH, SOUTH, EAST, WEST, UP, DOWN, GO, ENTER, EXIT, DESCEND, CLIMB
-
-**Routing:** All movement verbs route through unified `handle_movement(ctx, direction)`
-
-**Handler Responsibilities:**
-- Direction alias resolution (GO → direction lookup)
-- Keyword search (ENTER → match to exit keyword)
-- Exit accessibility checks (locked doors? key in inventory?)
-- Room transition (update `ctx.current_room`, load room contents, reset view)
+| Input | Behavior |
+|---|---|
+| `north`, `south`, `east`, `west`, `up`, `down` (and `n s e w u d`) | Move in that direction |
+| `go`, `walk`, `run`, `head`, `travel`, `leave`, `exit` + target | Move toward the target |
+| `move` + direction | Movement; `move` + object is the spatial verb |
+| `back`, `return` | Return to the previous room |
+| `enter` | Object `enter` transition if one exists, otherwise movement |
+| `descend`, `ascend`, `climb` | Vertical movement |
 
 ---
 
 ## Movement Workflow
 
-**Step 1: Parse Direction**
-```
-Player types: "go north"
-handle_movement extracts direction: "north"
-```
+1. **Normalize the target.** Prepositions such as "through", "to the", "into" and "toward" are stripped. Direction aliases are resolved.
+2. **"Back".** The previous room comes from the parser's context window.
+3. **Keywords.** If the word is not a direction, it is matched against portal objects in the room and exit keywords, so "go door" or "enter window" work.
+4. **Exit lookup.** `room.exits[direction]`. No exit means "You can't go that way."
+5. **Accessibility check.** See below.
+6. **Transition.** Traversal effects run, the old room's `on_exit_room` hook fires, `player.location` and `ctx.current_room` change, the room is marked visited, and `on_enter_room` fires.
+7. **Arrival.** The first visit prints the full `look`; later visits print the room name and `short_description`.
 
-**Step 2: Exit Lookup**
-- Find current room in `ctx.rooms[ctx.current_room]`
-- Look up exit with direction "north"
-- If no exit, fail: "You can't go that way"
-
-**Step 3: Accessibility Checks**
-```lua
--- Current room has exit:
-exit = { direction = "north", target = "cellar", locked = true }
-
--- Check accessibility
-if exit.locked then
-    Check: is key in player.hands?
-    if not found: "The door is locked. You need a key."
-    else: proceed to transition
-end
-```
-
-**Step 4: Room Transition**
-```lua
-ctx.current_room = exit.target  -- Move player to new room
-reset_view()                    -- Show new room description + contents
-```
+A failed move leaves the player where they were. A stressed player may stumble and lose the move.
 
 ---
 
-## Location Tracking
+## Exits and Portals
 
-**Player Location:**
-- Stored in `ctx.current_room` (room ID string)
-- Updated atomically on successful movement
-- Reverted on failed movement (stay in original room)
+An exit can be a thin reference to a **portal object**, which carries the door, window or trapdoor behavior as ordinary object metadata:
 
-**Location Impact:**
-1. **Sensory Scope:** What can player see/feel? (objects in current room)
-2. **Object Ticking:** Only objects in current room + player hands tick
-   - Prevents resource burn in other rooms (matches don't burn while player is elsewhere)
-3. **Verb Targeting:** LOOK/EXAMINE target objects in current room
-4. **Exit Validation:** Can only use exits from current room
-
----
-
-## Multi-Room Architecture
-
-**Room Storage:**
-- All rooms loaded at startup from `src/meta/rooms/*.lua`
-- Stored in `context.rooms = { bedroom = {...}, cellar = {...}, ... }`
-- Each room contains: id, name, description, contents array, exits
-
-**Room Contents Array:**
-- `room.contents` lists object GUIDs currently in this room
-- When player enters room, display objects in room
-- When object drops, add to room contents
-- When object taken, remove from room contents
-
-**Object Persistence:**
-- Drop item in bedroom → item stays in registry with `location = "bedroom"`
-- Move to cellar → return to bedroom → item still there
-- Objects don't "disappear" when player leaves room
-
-**Object Ticking Scope:**
-- Objects tick only when in:
-  1. Current room (where player is), OR
-  2. Player hands (being held/worn)
-- Objects in other rooms don't tick (matches don't burn, timers don't count)
-- Enables exploration without resource drain
-
----
-
-## Exit System
-
-**Exit Structure:**
 ```lua
-exit = {
-    direction = "north",
-    target = "cellar",
-    locked = false,
-    requires_key = "cellar_key",  -- optional
-    -- alias keywords for ENTER/EXIT/GO commands
-    keywords = { "north", "n", "forward" }
+-- in the room
+exits = {
+    north = { portal = "bedroom-hallway-door-north" },
+}
+
+-- the portal object (abridged)
+return {
+    id = "bedroom-hallway-door-north",
+    categories = { "portal" },
+    portal = {
+        target = "hallway",
+        bidirectional_id = "{guid}",
+        direction_hint = "north",
+    },
+    _state = "barred",
+    states = {
+        barred = { traversable = false },
+        open   = { traversable = true },
+    },
 }
 ```
 
-**Exit Accessibility:**
-- **Locked Exits:** Require key in player inventory
-- **Conditional Exits:** Can be gated by room state (cave-in blocks exit)
-- **One-Way Exits:** Can be traversable only from one direction (future)
+- The portal is traversable only when its current state says `traversable`. Otherwise the player sees its `blocked_message` or a message describing why it blocks the way.
+- Paired portals (the two sides of one door) share `portal.bidirectional_id`, so their states stay in sync.
+- Hidden portals cannot be used.
+- `on_traverse` effects are processed when the player passes through.
 
-**Keyword Matching:**
-- NORTH → matches direction
-- ENTER → searches exit keywords for "enter" or room-specific keywords
-- EXIT → searches for applicable exits
+Rooms may also declare inline exits with `target`, `hidden`, `locked` and `open` fields. A hidden, locked or closed inline exit blocks movement. Movement never unlocks anything automatically.
+
+---
+
+## Rooms and Persistence
+
+- All rooms of the world are loaded at startup from `src/meta/worlds/<world>/rooms/`.
+- `room.contents` lists the objects currently in a room.
+- A dropped object stays where it was dropped.
+
+**Ticking scope.** Each turn the engine ticks only the current room's objects (including surface and nested contents) and what the player holds. Objects in other rooms are frozen, so a match left burning elsewhere does not burn down while the player is away.
 
 ---
 
 ## Design Rationale
 
-1. **Unified Movement Handler:** Single place for movement logic; extensible for new mechanics
-2. **Exit Accessibility Checks:** Doors and locks handled at movement time, not at exit definition
-3. **Location Tracking:** Enables efficient object ticking (only active area) and sensory filtering
-4. **Multi-Room at Startup:** All rooms load together; enables reference between rooms (exits)
-5. **Object Persistence:** Dropped items stay put; creates memorable world state
+1. **One movement handler** keeps the rules in one place.
+2. **Doors are objects.** They use the same FSM, sensory and mutation machinery as everything else.
+3. **Tracking the location** keeps ticking and sensory filtering local.
+4. **Persistent rooms** make the world remember what the player did.
 
----
+## Related
 
-## Related Systems
-
-- **Sensory:** See Light & Dark System for room-based visibility
-- **Objects:** Object location determined by room ID + inventory slot
-- **Verbs:** Some verbs (OPEN) work on doors that block exits
-- **Player State:** See player-model.md for `ctx.current_room` storage
+- [player-model.md](player-model.md)
+- [player-sensory.md](player-sensory.md)

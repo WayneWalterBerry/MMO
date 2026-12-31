@@ -1,21 +1,18 @@
 # Room Exit Architecture — Portal Objects
 
-**Author:** Brockman (Documentation)  
-**Date:** 2026-03-26  
-**Status:** Current — reflects Phase 2 implementation  
-**Related:** `../objects/portal-pattern.md`, `dynamic-room-descriptions.md`, `../../design/verb-system.md`
+**Related:** `../meta/portal-pattern.md`, `dynamic-room-descriptions.md`, `../../design/verb-system.md`
 
 ---
 
 ## 1. Overview
 
-**As of Phase 2, all exits are portal objects.** The system moved from inline exit definitions to first-class portal objects with FSM state machines. This enables complex passage behavior (locked doors, barred gates, broken windows) through reusable portal semantics rather than special-case logic.
+**Exits are portal objects.** A passage is a first-class object with an FSM state machine. This enables complex passage behavior (locked doors, barred gates, broken windows) through reusable portal semantics rather than special-case logic.
 
-**Key principle:** Portals are **traversable passages** defined as `.lua` files in `src/meta/objects/` and referenced from rooms via thin `{ portal = "object-id" }` exit entries. They inherit from `portal.lua` template and declare their traversal rules via FSM `traversable` flags on each state.
+**Key principle:** Portals are **traversable passages** defined as `.lua` files in a world's `objects/` folder and referenced from rooms via thin `{ portal = "object-id" }` exit entries. They inherit from the `portal.lua` template and declare their traversal rules via `traversable` flags on each state.
 
 ---
 
-## 2. How Exits Are Defined Now: Thin References
+## 2. How Exits Are Defined: Thin References
 
 Room exit tables contain **thin portal references**:
 
@@ -36,13 +33,15 @@ Each value is a table with a single `portal` key pointing to a registered object
 
 ## 3. Movement Resolution Path
 
-When a player types a direction command:
+When a player types a movement command:
 
-1. **Direction normalization** → `north`, `south`, `up`, `down`, etc.
+1. **Direction normalization** → `north`, `south`, `up`, `down`, etc. A word that is not a direction is matched against portal keywords, then exit keywords
 2. **Exit lookup** → fetch `room.exits[direction]`
-3. **Portal reference resolution** → if `exit.portal` exists, look up the portal object from the registry
-4. **State check** → read portal's `_state` and check the FSM state's `traversable` flag
-5. **Traversal** → if `traversable = true`, move player; otherwise print blocked message
+3. **Portal reference resolution** → if `exit.portal` exists, look up the portal object from the registry; otherwise search the room for a visible portal matching the direction
+4. **State check** → read portal's `_state` and check that state's `traversable` flag
+5. **Traversal** → if `traversable = true`, fire `on_traverse` effects and room hooks and move the player; otherwise print the state's `blocked_message`
+
+An exit entry can also carry its destination inline, as `{ target = "room-id" }` with optional `name`, `open`, `locked`, and `hidden` fields. Movement handles these directly without a portal object.
 
 ### Code Example (from `src/engine/verbs/movement.lua`):
 
@@ -180,7 +179,7 @@ portal = {
 ```
 
 **Engine behavior (D-PORTAL-BIDIR-SYNC):**  
-When an FSM transition completes on one portal, the FSM engine automatically finds its paired portal (via `bidirectional_id`) in the registry and applies the same state change. This ensures breaking a door from either side keeps both sides in sync.
+When a verb-driven FSM transition completes on one portal, the FSM engine finds its paired portal (via `bidirectional_id`) in the registry and applies the same state, provided the partner defines it. This ensures breaking a door from either side keeps both sides in sync.
 
 **No verb handler involvement needed.** The FSM handles sync automatically. This is pure Principle 8 compliance: engine executes metadata.
 
@@ -213,7 +212,7 @@ When a player attempts to traverse, the engine checks:
 2. Does that state have `traversable = true`?
 3. If no to either: print blocked message and prevent movement.
 
-This replaces the old inline `open`, `locked`, `hidden` flags with a cleaner FSM model where all behavior is explicit in state definitions.
+Behavior is explicit in state definitions rather than in separate boolean flags.
 
 ---
 
@@ -221,14 +220,14 @@ This replaces the old inline `open`, `locked`, `hidden` flags with a cleaner FSM
 
 The bedroom-hallway oak door demonstrates the complete pattern:
 
-**File:** `src/meta/objects/bedroom-hallway-door-north.lua`
+**File:** `src/meta/worlds/manor/objects/bedroom-hallway-door-north.lua`
 
 Key features:
-- **4-state FSM:** barred → unbarred → open → broken (or barred → broken)
-- **Asymmetric description:** bedroom side sees a bar; hallway side sees iron brackets
+- **4-state FSM:** barred → unbarred → open (or barred → broken)
+- **Asymmetric description:** the bar is on the hallway side
 - **Bidirectional sync:** paired with `bedroom-hallway-door-south.lua` via shared `bidirectional_id`
 - **Passage effects:** wind effect when traversing (can snuff candles)
-- **Sensory richness:** on_feel, on_smell, on_listen, on_knock, on_push, on_pull all defined per state
+- **Sensory richness:** on_feel, on_smell, on_listen, on_knock, on_push, on_pull defined per state
 
 **Room reference** (in `start-room.lua`):
 
@@ -246,28 +245,19 @@ exits = {
 
 | Scenario | Portal State | `traversable` | Result |
 |----------|--------------|---------------|--------|
-| Player tries `north` | `barred` | `false` | "The way is barred." |
-| Player types `unbar` | Transition fires | → `unbarred` | Paired portal also transitions; state change persists |
-| Player tries `north` again | `unbarred` | `false` | "The way is closed." |
-| Player types `open` or `push` | Transition fires | → `open` | Player can now `north` through |
-| Player enters and types `north` | `open` | `true` | Player moves to hallway; traverse effects fire |
+| Player tries `north` | `barred` | `false` | The state's `blocked_message` |
+| The bar is lifted from the hallway side | → `unbarred` | `false` | Paired portal transitions too |
+| Player tries `north` again | `unbarred` | `false` | "an unbarred oak door is closed." |
+| Player types `open` or `push` | → `open` | `true` | Passage is clear |
+| Player types `north` | `open` | `true` | Player moves to hallway; traverse effects fire |
 
 ---
 
-## 8. Passage Constraints and Containment
+## 8. Passage Constraints
 
-Portals enforce size/weight constraints via `max_carry_size` and `max_carry_weight`. These are checked **before** traversal (validation left to verb handler or future `engine/traversal` module).
+Portals describe their physical limits with `max_carry_size`, `max_carry_weight`, and `player_max_size`. These are metadata: movement decides passage from the state's `traversable` flag.
 
-The constraints are **static** across all portal states. A door that's `open` has the same carrying limit as when it's `closed` — the doorway geometry doesn't change, only its traversability.
-
-### Future: Traversal Validation Module
-
-A dedicated `src/engine/traversal/init.lua` module (not yet implemented) will validate:
-1. Player size fits through portal
-2. Each carried item fits size/weight constraints
-3. If portal requires hands-free, player can't carry items in hands
-
-For now, constraint checking is stub/future work.
+The values are **static** across all portal states. A door that's `open` has the same opening as when it's `closed` — the doorway geometry doesn't change, only its traversability.
 
 ---
 
@@ -302,7 +292,7 @@ FSM transitions can:
 - Trigger effects
 - Sync bidirectional portals
 
-No object mutation happens (code rewrite). The portal object persists; only its `_state` changes in memory and gets persisted to save files.
+No object mutation happens (code rewrite). The portal object persists; only its `_state` and state-dependent properties change.
 
 ---
 
@@ -360,34 +350,19 @@ Instances override `portal.target`, `portal.bidirectional_id`, `portal.direction
 
 ---
 
-## 11. How the Old Inline Exit System Differs
+## 11. Why Portal Objects
 
-**Old (inline exits in rooms):**
-```lua
-exits = {
-    north = {
-        target = "hallway",
-        open = true,
-        locked = false,
-        type = "door",
-        description = "A heavy oak door...",
-        mutations = { break = { ... } },
-    }
-}
-```
-
-**New (portal objects referenced):**
 ```lua
 exits = {
     north = { portal = "bedroom-hallway-door-north" },
 }
 
--- Portal object in src/meta/objects/bedroom-hallway-door-north.lua
--- FSM states with traversable flags instead of open/locked booleans
--- Bidirectional sync built into FSM engine
+-- Portal object in src/meta/worlds/manor/objects/bedroom-hallway-door-north.lua
+-- FSM states with traversable flags
+-- Bidirectional sync built into the FSM engine
 ```
 
-**Advantages of the new system:**
+**Advantages:**
 1. **Reusable:** Portal templates can be instantiated multiple times across the world
 2. **Mutable via FSM:** State changes via transitions, not object rewrites
 3. **Sensory richness:** Each portal state has independent sensory descriptions
@@ -402,7 +377,7 @@ exits = {
 A room declares its exits as portal references:
 
 ```lua
--- src/meta/rooms/start-room.lua
+-- src/meta/worlds/manor/rooms/start-room.lua (abridged)
 return {
     id = "start-room",
     name = "The Bedroom",
@@ -425,21 +400,18 @@ The room's `instances` list includes all portal objects. They're loaded when the
 
 ---
 
-## 13. Future Considerations
+## 13. One-Way Passages
 
-1. **Traversal validation module** (`src/engine/traversal/init.lua`) — currently stub; will validate player/item size/weight constraints
-2. **Dynamic exit lists** — currently computed from `room.exits`; future: might auto-generate from portal instances
-3. **Portal descriptions in room output** — currently inline in `room.exits`; might migrate to portal object's `room_presence` field
-4. **One-way portals** — portals can exist in one room without reciprocal in target room (intentional; supports one-way passages)
-5. **Boundary portals** — portals that are always impassable or permanently blocked (future design)
+A portal can exist in one room without a reciprocal in the target room, which gives a one-way passage.
 
 ---
 
 ## 14. Related Files
 
 - **Template:** `src/meta/templates/portal.lua`
-- **Example portals:** `src/meta/objects/bedroom-hallway-door-north.lua`, `bedroom-hallway-door-south.lua`, `bedroom-courtyard-window-out.lua`
-- **Room file example:** `src/meta/rooms/start-room.lua`
+- **Example portals:** `bedroom-hallway-door-north.lua`, `bedroom-hallway-door-south.lua`, `bedroom-courtyard-window-out.lua` in `src/meta/worlds/manor/objects/`
+- **Room file example:** `src/meta/worlds/manor/rooms/start-room.lua`
 - **Engine: movement handler** → `src/engine/verbs/movement.lua` (portal resolution, traversal)
 - **Engine: FSM** → `src/engine/fsm/init.lua` (state transitions, bidirectional sync)
-- **Documentation:** `portal-pattern.md` (how to create portals), `dynamic-room-descriptions.md` (room composition)
+- **Documentation:** `../meta/portal-pattern.md` (how to create portals), `dynamic-room-descriptions.md` (room composition)
+

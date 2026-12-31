@@ -1,9 +1,7 @@
 # Creature Combat Integration — Engine Architecture
 
-**Last updated:** 2026-08-16  
 **Audience:** Engine developers modifying `src/engine/creatures/`, `src/engine/combat/`  
-**Owner:** Bart (Architecture Lead)  
-**Prerequisite reading:** `docs/architecture/meta/creature-behavior-engine.md`, `docs/architecture/engine/creature-death-reshape.md`
+**Prerequisite reading:** [creature-behavior-engine.md](creature-behavior-engine.md), [creature-death-reshape.md](../engine/creature-death-reshape.md)
 
 ---
 
@@ -49,9 +47,9 @@ body_tree = {
 | Field | Engine consumer | Purpose |
 |-------|----------------|---------|
 | `size` | Combat hit resolution | Weighted random zone selection — larger zones are hit more often |
-| `vital` | Damage resolution | Hits to vital zones can trigger death when health ≤ 0 |
-| `tissue` | Damage penetration | Layers checked in order for armor/damage reduction |
-| `on_damage` | Status effects | Tags like `"reduced_movement"` applied when zone is damaged |
+| `vital` | NPC target selection | Preferred by creatures with `target_priority = "weakest"` |
+| `tissue` | Damage resolution | Layers penetrated in order; the deepest layer reached sets severity |
+| `on_damage` | Descriptive | Records the debuff a hit to this zone represents |
 | `names` | Narration (`zone_text()`) | Engine selects a narration-appropriate name for hit descriptions (D-CREATURE-ZONE-NAMES) |
 
 ### Zone Selection Algorithm
@@ -61,6 +59,8 @@ body_tree = {
 2. Roll random(0, total_size)
 3. Walk zones, accumulating size. First zone whose cumulative size ≥ roll is selected.
 ```
+
+An attack aimed at a specific zone lands there 60% of the time (always, for weapons with force 7 or more).
 
 Example for a wolf (head=2, body=5, forelegs=3, hindlegs=3, tail=1, total=14):
 - Head: 14% chance
@@ -115,11 +115,11 @@ combat = {
 
 ### How the Engine Resolves Weapons
 
-1. **Weapon selection:** During combat, the engine picks a weapon from `natural_weapons`. Selection may factor in `zone` (damaged zone = weapon disabled).
-2. **Force resolution:** `force` is the base damage value. The engine applies modifiers from defender armor, material hardness, and zone tissue layers.
+1. **Weapon selection:** During combat, the engine picks a random weapon from `natural_weapons`. `zone` and `target_pref` are descriptive.
+2. **Force resolution:** `force` is the strength of the blow. It combines with material density, attacker size, stance, and defense to penetrate the struck zone's tissue layers.
 3. **Material lookup:** `material` is resolved against the material registry (`src/engine/materials/init.lua`) for hardness and penetration values.
 4. **Narration:** `message` is interpolated into combat text: *"The wolf clamps its jaws onto your arm."*
-5. **On-hit effects:** Optional `on_hit` table triggers additional effects (e.g., spider bite inflicts `spider-venom` with probability).
+5. **On-hit effects:** Optional `on_hit` table (`inflict`, `probability`) applies an injury when a hit reaches flesh or deeper (e.g., spider bite inflicts `spider-venom`).
 
 ### Natural Armor
 
@@ -131,24 +131,24 @@ combat = {
 }
 ```
 
-The engine checks if the struck `body_tree` zone is covered by natural armor. If so, armor's `material` and `thickness` reduce incoming damage.
+`natural_armor` records a creature's protective covering. Damage resolution works from the `body_tree` tissue layers.
 
 ### Combat Behavior Metadata
 
 ```lua
 combat = {
     behavior = {
-        aggression = "territorial",     -- "passive", "on_provoke", "territorial", "hostile"
+        aggression = "territorial",     -- descriptive
         flee_threshold = 0.2,           -- flee when health/max_health < this
         attack_pattern = "sustained",   -- "random", "sustained", "hit_and_run", "ambush", "opportunistic"
         defense = "counter",            -- "dodge", "counter", "flee", "block"
         target_priority = "threatening",-- "closest", "weakest", "threatening"
-        pack_size = 1,                  -- expected pack size for encounter scaling
+        pack_size = 1,                  -- descriptive
     },
 }
 ```
 
-The combat engine reads these declaratively. `flee_threshold` feeds into morale checks; `attack_pattern` influences weapon selection frequency; `target_priority` determines which prey to engage first.
+The combat engine reads these declaratively. `flee_threshold` feeds into morale checks, `attack_pattern` sets the combat stance, `defense` chooses the defensive response, and `target_priority` picks which body zone to strike (`weakest` = a vital zone, `threatening` = the largest, otherwise random).
 
 ---
 
@@ -236,7 +236,7 @@ health ≤ 0 detected (combat system or creature tick)
   │
   ├─ 1. Check creature.death_state
   │     ├─ Present → reshape_instance() (D-14 metamorphosis)
-  │     └─ Absent → legacy FSM: creature._state = "dead" (backward compat)
+  │     └─ Absent → FSM state only: creature._state = "dead"
   │
   ├─ 2. Capture loot_table before reshape (defensive copy)
   │
@@ -251,9 +251,9 @@ health ≤ 0 detected (combat system or creature tick)
   │     └─ Clear creature metadata: behavior, drives, reactions, movement,
   │        awareness, health, max_health, body_tree, combat = nil
   │
-  ├─ 4. Instantiate byproducts to room floor (e.g., spider silk)
+  ├─ 4. Instantiate byproducts to room floor
   │
-  ├─ 5. Drop creature inventory to room floor (WAVE-2)
+  ├─ 5. Drop creature inventory to room floor
   │
   ├─ 6. Roll loot table + instantiate drops to room floor
   │
@@ -266,7 +266,7 @@ health ≤ 0 detected (combat system or creature tick)
 
 ### D-14 Alignment: Instance Metamorphosis
 
-`reshape_instance()` modifies the creature table **in-place**. The GUID is preserved — the same object that was a living wolf is now a dead wolf corpse. This is not file-swap mutation (`mutation.mutate()` which loads a different `.lua` file). The creature's death form lives in the same `.lua` file as its living form.
+`reshape_instance()` modifies the creature table **in-place**. The registry id is preserved — the same object that was a living wolf is now a dead wolf corpse. This is not file-swap mutation (`mutation.mutate()` which loads a different `.lua` file). The creature's death form lives in the same `.lua` file as its living form.
 
 ```lua
 -- Before reshape
@@ -281,15 +281,15 @@ instance.behavior = nil           -- creature metadata cleared
 instance.food = { category = "meat", cookable = false }
 ```
 
-### Backward Compatibility
+### Without `death_state`
 
-If a creature definition does not declare `death_state`, the engine falls back to the legacy FSM dead state. No errors, no crashes:
+A creature that does not declare `death_state` simply enters the FSM dead state:
 
 ```lua
 if creature.death_state then
     handle_creature_death(creature, context, room)  -- full reshape
 else
-    creature._state = "dead"  -- legacy: FSM transition only
+    creature._state = "dead"  -- FSM transition only
 end
 ```
 
@@ -337,7 +337,7 @@ Each spoilage state can override properties:
 
 ## 6. Butchery Product Spawning
 
-Large creatures (wolf, future large animals) declare `death_state.butchery_products`. The engine reads this metadata when the player uses a butchering verb on the corpse.
+Large creatures (such as the wolf) declare `death_state.butchery_products`. The engine reads this metadata when the player uses a butchering verb (`butcher`, `carve`, `skin`, `fillet`, `dissect`, `gut`) on the corpse.
 
 ### Butchery Metadata Shape
 
@@ -345,7 +345,7 @@ Large creatures (wolf, future large animals) declare `death_state.butchery_produ
 death_state = {
     butchery_products = {
         requires_tool = "butchering",        -- tool capability required
-        duration = "5 minutes",              -- game-time cost
+        duration = "5 minutes",              -- descriptive game-time cost
         products = {
             { id = "wolf-meat", quantity = 3 },
             { id = "wolf-bone", quantity = 2 },
@@ -362,8 +362,8 @@ death_state = {
 
 ### Engine Processing
 
-1. **Tool check:** Verb handler checks player holds a tool with `provides_tool = "butchering"`.
-2. **Duration:** Game time advances by `duration` (or tick count equivalent).
+1. **Tool check:** Verb handler checks the player has access to a tool with `provides_tool = "butchering"`.
+2. **Duration:** Game time advances by five game minutes, and object FSMs tick.
 3. **Product instantiation:** For each product, engine creates `quantity` instances using the standard template resolution pipeline. Products are placed on the room floor.
 4. **Corpse removal:** If `removes_corpse = true`, the corpse object is removed from registry and room contents after successful butchery.
 5. **Narration:** `narration.start` printed when butchery begins; `narration.complete` printed when finished.
@@ -373,7 +373,7 @@ death_state = {
 | Mechanism | When | What drops | Declared in |
 |-----------|------|-----------|-------------|
 | **Loot table** | Automatic on death | Probabilistic items (coins, fangs) | `creature.loot_table` |
-| **Byproducts** | Automatic on death | Biology-derived items (silk) | `death_state.byproducts` |
+| **Byproducts** | Automatic on death | Fixed list of items | `death_state.byproducts` |
 | **Butchery** | Player action on corpse | Deterministic cuts (meat, bone, hide) | `death_state.butchery_products` |
 
 Loot and byproducts are processed in `death.handle_creature_death()`. Butchery is processed by the butcher verb handler reading the reshaped corpse's metadata.
@@ -415,7 +415,7 @@ respawn = {
 The `respawn.lua` module:
 1. Records the creature's base data when `register(creature)` is called on death.
 2. Each tick in `M.tick()`, `respawn.tick()` decrements timers.
-3. When timer reaches zero and `max_population` isn't exceeded, a new instance is created in `home_room`.
+3. When timer reaches zero, `max_population` isn't exceeded, and the player is not in `home_room`, a new instance is created there.
 
 ---
 
@@ -427,15 +427,15 @@ When a creature dies in the player's room, the death handler emits a stress even
 injuries.add_stress(player, "witness_creature_death")
 ```
 
-This delegates to the centralized injury/stress API (D-STRESS-HOOKS). The engine doesn't define what "witness_creature_death" does — the injury system reads stress definitions from `src/meta/injuries/` metadata.
+This delegates to the centralized injury/stress API (D-STRESS-HOOKS). The engine doesn't define what "witness_creature_death" does — the injury system reads stress definitions from `src/meta/worlds/{world}/injuries/` metadata.
 
 ---
 
 ## See Also
 
-- **Creature Loading:** `docs/architecture/meta/creature-loading.md` — sandbox, template resolution
-- **Creature Behavior:** `docs/architecture/meta/creature-behavior-engine.md` — tick loop, drives, actions
-- **Death Reshape (detailed):** `docs/architecture/engine/creature-death-reshape.md` — full reshape spec
-- **Creature Template:** `docs/architecture/meta/creature-template.md` — field reference
-- **Effects Pipeline:** `docs/architecture/engine/effects-pipeline.md` — effect processing
-- **Core Principles:** `docs/architecture/objects/core-principles.md` — D-14, Principle 8
+- [Creature Loading](creature-loading.md) — sandbox, template resolution
+- [Creature Behavior](creature-behavior-engine.md) — tick loop, drives, actions
+- [Death Reshape (detailed)](../engine/creature-death-reshape.md) — full reshape spec
+- [Creature Template](creature-template.md) — field reference
+- [Effects Pipeline](../engine/effects-pipeline.md) — effect processing
+- [Core Principles](core-principles.md) — D-14, Principle 8

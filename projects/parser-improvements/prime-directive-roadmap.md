@@ -756,13 +756,13 @@ This is the Prime Directive made manifest.
 
 ## Related Documentation
 
-- **[Prime Directive Definition](../../../design/00-design-requirements.md)** — REQ-PRIME: The game should feel like talking to an AI
-- **[Parser Tier 1: Politeness](parser-tier-1-politeness.md)** — Polite wording removal
-- **[Parser Tier 2: Basic](parser-tier-2-basic.md)** — Preprocessing and verb dispatch
-- **[Parser Tier 3: Phrase Matching](parser-tier-3-compound.md)** — Fallback for unknown verbs
-- **[Parser Tier 4: GOAP](parser-tier-4-goap.md)** — Goal planner
-- **[Parser Tier 5: Context](parser-tier-5-context.md)** — Context window
-- **[Parser Tier 6: Fuzzy Nouns](parser-tier-6-fuzzy.md)** — Inexact object names
+- **[Prime Directive Definition](../../docs/design/00-design-requirements.md)** — REQ-PRIME: The game should feel like talking to an AI
+- **[Parser Tier 1: Politeness](../../docs/architecture/engine/parser/parser-tier-1-politeness.md)** — Polite wording removal
+- **[Parser Tier 2: Basic](../../docs/architecture/engine/parser/parser-tier-2-basic.md)** — Preprocessing and verb dispatch
+- **[Parser Tier 3: Phrase Matching](../../docs/architecture/engine/parser/parser-tier-3-compound.md)** — Fallback for unknown verbs
+- **[Parser Tier 4: GOAP](../../docs/architecture/engine/parser/parser-tier-4-goap.md)** — Goal planner
+- **[Parser Tier 5: Context](../../docs/architecture/engine/parser/parser-tier-5-context.md)** — Context window
+- **[Parser Tier 6: Fuzzy Nouns](../../docs/architecture/engine/parser/parser-tier-6-fuzzy.md)** — Inexact object names
 
 ---
 

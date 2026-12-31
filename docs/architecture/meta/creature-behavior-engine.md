@@ -1,15 +1,13 @@
 # Creature Behavior Engine — Engine Architecture
 
-**Last updated:** 2026-08-16  
 **Audience:** Engine developers modifying `src/engine/creatures/`  
-**Owner:** Bart (Architecture Lead)  
-**Prerequisite reading:** `docs/architecture/meta/creature-loading.md`, `docs/architecture/engine/creature-system.md`
+**Prerequisite reading:** [creature-loading.md](creature-loading.md), [creature-system.md](../engine/creature-system.md)
 
 ---
 
 ## Overview
 
-The creature behavior engine is a **generic, metadata-driven system** that evaluates autonomous behavior for all `animate == true` objects. It reads `drives`, `reactions`, `behavior`, `movement`, and `senses` metadata from creature definitions and executes them without any creature-specific engine code (Principle 8).
+The creature behavior engine is a **generic, metadata-driven system** that evaluates autonomous behavior for all `animate == true` objects. It reads `drives`, `reactions`, `behavior`, `movement`, and `combat` metadata from creature definitions and executes them without any creature-specific engine code (Principle 8).
 
 The engine lives in `src/engine/creatures/` and is split across these modules:
 
@@ -79,15 +77,17 @@ creature_tick(context, creature)
   ├─ 0b. Territory marking: place marker on room entry
   ├─ 0c. Territorial marker response: evaluate foreign markers
   ├─ 0d. Pack retreat: defensive flee if health < 20%
+  ├─ 0e. Intrusion escalation (warning → threat → attack)
   │
   ├─ 1.  Update drives (hunger grows, fear decays, etc.)
   │
   ├─ 2.  Process stimuli (match queued events to reactions)
   ├─ 2a. Bait check (food-as-bait lure behavior)
-  ├─ 2b. Ambush check (hide until trigger condition)
+  ├─ 2b. Pack coordination (shared threats, pack morale)
+  ├─ 2c. Ambush / web ambush check (wait until trigger condition)
   │
   ├─ 3.  Score actions (utility scoring with random jitter)
-  │      └─ Pack stagger: only alpha attacks this turn
+  │      └─ Forced action overrides; pack stagger delays non-alpha attackers
   │
   └─ 4.  Execute highest-scoring action
 ```
@@ -128,7 +128,7 @@ drives = {
 }
 ```
 
-The engine reads `value`, `decay_rate`, `max`, `min`. All other fields (like `satisfy_action`, `satisfy_threshold`) are consumed by specific action handlers. If `drives` is nil or empty, the update is a no-op.
+The engine reads `value`, `decay_rate`, `max`, `min` for the tick update. The bait check reads `hunger.satisfy_threshold`; `satisfy_action` is descriptive. If `drives` is nil or empty, the update is a no-op.
 
 ---
 
@@ -144,11 +144,12 @@ Any engine module can emit stimuli via:
 creatures.emit_stimulus(room_id, stimulus_type, data)
 ```
 
-**Current emission points:**
+**Emission points:**
 - Player movement verb → `"player_enters"`
 - FSM light change (`casts_light` flip) → `"light_change"` (emitted from `fsm/init.lua`)
 - Effects pipeline (`effect.loud == true`) → `"loud_noise"` (emitted from `effects.lua`)
-- Combat resolution → `"creature_attacked"`, `"creature_died"` (emitted from `actions.lua`)
+- Combat → `"loud_noise"`, `"player_attacks"`, `"creature_attacked"`, `"creature_died"`, `"creature_fled"`
+- Pack howl → `"pack_call"` (emitted from `actions.lua`)
 
 ### Queue Structure
 
@@ -187,11 +188,12 @@ The engine uses **utility scoring** to select creature behavior. Each possible a
 | Action | Base Score | Drive Influence | Condition |
 |--------|-----------|-----------------|-----------|
 | `idle` | 10 | — | Always available |
-| `wander` | `(curiosity × 0.3) + (wander_chance × 0.2)` | Curiosity drive, `behavior.wander_chance` | Suppressed during active combat |
-| `flee` | `fear × 1.5` | Fear drive | Only if `fear >= flee_threshold` |
-| `vocalize` | `(fear × 0.3) + (curiosity × 0.1)` | Fear (10 < x < threshold) + curiosity | When partially frightened |
+| `wander` | `(curiosity × 0.3) + (wander_chance × 0.2)` | Curiosity drive, `behavior.wander_chance` | Zero during active combat |
+| `flee` | `fear × 1.5` | Fear drive | Only if `fear >= flee_threshold` (default 50) |
+| `vocalize` | `(fear × 0.3) + (curiosity × 0.1)` | Fear + curiosity | Only if `10 < fear < flee_threshold` |
 | `attack` | `(aggression × 0.5) + (hunger × 0.5)` | Aggression, hunger | Only if prey present in room |
 | `create_object` | `creates_object.priority` (default 15) | — | Only if `behavior.creates_object` declared |
+| `call_pack` | `aggression × 0.4` | Aggression | Pack animal in `alive-aggressive` that has not yet called |
 
 ### Territorial Aggression Boost
 
@@ -216,7 +218,7 @@ Sets `creature._state = "alive-idle"`. No movement, no narration.
 ### `wander`
 
 1. Calls `navigation.get_valid_exits()` to find passable exits.
-2. **Territory leash:** If `behavior.territory` is set, filters exits to only `behavior.patrol_rooms` (or the territory room itself).
+2. **Territory leash:** If `behavior.patrol_rooms` or `behavior.territory` is set, filters exits to the patrol rooms (or the territory room itself).
 3. Picks a random valid exit.
 4. Calls `move_creature()` — removes creature from old room's `contents`, adds to new room's `contents`, updates `creature.location`.
 5. Sets `_state = "alive-wander"`.
@@ -237,6 +239,10 @@ If creature is in the player's room, emits the current state's `on_listen` text.
 3. On defender death: registers for respawn, calls `handle_creature_death()` (reshape), emits `creature_died` stimulus.
 4. Runs morale checks on both attacker and defender.
 5. Narrates combat result if player is present.
+
+### `call_pack`
+
+Narrates a howl and emits a `pack_call` stimulus.
 
 ### `create_object`
 
@@ -285,7 +291,15 @@ Each tick, territorial creatures check for foreign markers in their room:
 
 ### Marker Expiration
 
-`expire_markers(ctx, duration_hours)` removes markers whose `timestamp` exceeds the configured duration. Called periodically to prevent marker accumulation.
+`expire_markers(ctx, duration_hours)` removes markers whose `timestamp` is older than `duration_hours`.
+
+### Intrusion Escalation
+
+While a territorial creature and the player share a room in the creature's territory, a turn counter rises. `behavior.intrusion_escalation` sets the thresholds (default `warning = 1`, `threat = 2`, `attack = 3`):
+
+- **Warning** — idle or wandering creature switches to `alive-patrol` and shows `reactions.intrusion_warning.message`
+- **Threat** — switches to `alive-aggressive`
+- **Attack** — forces the `attack` action
 
 ---
 
@@ -393,15 +407,15 @@ The creature behavior engine has **zero creature-specific code**. All behavior d
 | Prey targets | `behavior.prey` | Array scanned by `predator_prey` module |
 | Ambush hiding | `behavior.ambush` | Metadata-driven trigger check |
 
-Adding a new creature type requires **only** a new `.lua` file in `src/meta/creatures/`. No engine code changes.
+Adding a new creature type requires **only** a new `.lua` file in the world's `creatures/` folder (and a room instance to place it). No engine code changes.
 
 ---
 
 ## See Also
 
-- **Creature Loading:** `docs/architecture/meta/creature-loading.md` — how creature files enter the engine
-- **Creature Combat:** `docs/architecture/meta/creature-combat-integration.md` — body zones, loot, death
-- **Creature System (API):** `docs/architecture/engine/creature-system.md` — module API reference
-- **Creature Template:** `docs/architecture/meta/creature-template.md` — field reference
-- **FSM Lifecycle:** `docs/architecture/engine/fsm-object-lifecycle.md` — FSM engine shared with objects
-- **Effects Pipeline:** `docs/architecture/engine/effects-pipeline.md` — `loud_noise` stimulus emission
+- [Creature Loading](creature-loading.md) — how creature files enter the engine
+- [Creature Combat](creature-combat-integration.md) — body zones, loot, death
+- [Creature System (API)](../engine/creature-system.md) — module API reference
+- [Creature Template](creature-template.md) — field reference
+- [FSM Lifecycle](../../design/fsm-object-lifecycle.md) — FSM engine shared with objects
+- [Effects Pipeline](../engine/effects-pipeline.md) — `loud_noise` stimulus emission

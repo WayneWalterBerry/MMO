@@ -1,62 +1,30 @@
 # Level Architecture
 
-**Author:** Bart (Architect)  
-**Date:** 2026-07-21  
-**Status:** Implemented (data model); enforcement passive  
+Levels group rooms into a gameplay experience with its own identity, membership and boundaries. A level is a **data layer**: pure Lua metadata that engine, UI and tooling can read without special-case code.
 
----
+## Two Complementary Sources
 
-## Overview
+1. **Room-level field:** each room file carries `level = { number, name }`.
+2. **Level definition file:** `src/meta/worlds/<world>/levels/level-NN.lua` describes the level as a whole.
 
-Levels group rooms into cohesive gameplay experiences with defined boundaries, completion criteria, and narrative arcs. The level system is a **data layer** — level definitions are pure Lua metadata that the engine, UI, and tooling can query without special-case code.
-
-Two complementary data sources define the level system:
-
-1. **Room-level field** — each room `.lua` file carries `level = { number, name }` inline.  
-2. **Level definition file** — `src/meta/levels/level-NN.lua` holds the authoritative level metadata: room membership, completion triggers, boundaries, and restricted objects.
-
-### Why Two Sources?
-
-- The **room-level field** is fast to read at runtime — Smithers' status bar (and any future UI) can display the current level without loading the full level definition.  
-- The **level definition file** is the source of truth for structural queries: "which rooms belong to Level 1?", "is this a boundary exit?", "has the player completed the level?"
-
-If they ever disagree, the level definition file wins. Moe keeps room fields in sync when rooms are added or moved between levels.
-
----
+The room field is cheap to read at runtime, so the status bar can show the level without loading the level file. The level file answers structural questions: which rooms belong to the level, where play starts, which exits lead out. The duplication is deliberate, and the level file is the authority if the two disagree.
 
 ## Room-Level Field
-
-Every room `.lua` file includes a `level` table immediately after the `name` field:
 
 ```lua
 return {
     guid = "...",
     template = "room",
-
     id = "start-room",
     name = "The Bedroom",
     level = { number = 1, name = "The Awakening" },
-    keywords = { ... },
     ...
 }
 ```
 
-### Fields
+`status.get_level(room)` in `src/engine/ui/status.lua` reads it and renders `Lv 1: The Awakening — THE BEDROOM`. A room without the field falls back to a small lookup table in the same module.
 
-| Field    | Type   | Description                          |
-|----------|--------|--------------------------------------|
-| `number` | number | Level number (1-based, sequential)   |
-| `name`   | string | Human-readable level name            |
-
-### Consumer: Status Bar
-
-`engine/ui/status.lua` reads `room.level` via `status.get_level(room)`. If present, it displays `Lv 1: The Awakening — THE BEDROOM`. The hardcoded `LEVEL_MAP` fallback can be removed once all rooms carry the field.
-
----
-
-## Level Definition Files
-
-Located at `src/meta/levels/level-NN.lua`. Each file returns a Lua table:
+## Level Definition File
 
 ```lua
 return {
@@ -66,6 +34,13 @@ return {
     number = 1,
     name = "The Awakening",
     description = "...",
+
+    intro = {
+        title = "...",
+        subtitle = "...",
+        narrative = { "You wake with a start. The darkness is absolute.", ... },
+        help = "Type 'help' for commands.",
+    },
 
     rooms = { "start-room", "cellar", ... },
     start_room = "start-room",
@@ -77,108 +52,27 @@ return {
 
     boundaries = {
         entry = { "start-room" },
-        exit  = {
-            { room = "hallway", exit_direction = "north", target_level = 2 },
-        },
+        exit  = { { room = "hallway", exit_direction = "north", target_level = 2 } },
     },
 
-    restricted_objects = {
-        -- Objects that must not cross to the next level
-    },
+    restricted_objects = {},
 }
 ```
 
-### Top-Level Fields
+| Field | Meaning |
+|-------|---------|
+| `guid`, `template` | Identity; `template` is `"level"` |
+| `number`, `name`, `description` | Match the room-level field; description is for authors and tools |
+| `intro` | Opening text shown by the terminal and web entry points |
+| `rooms`, `start_room` | Membership, in narrative order, and where play begins |
+| `completion` | Ways to finish the level; any one is enough |
+| `boundaries` | Entry rooms, and exits that lead to another level |
+| `restricted_objects` | Object IDs that must not carry into the next level |
 
-| Field               | Type   | Description                                      |
-|---------------------|--------|--------------------------------------------------|
-| `guid`              | string | Unique identifier for the level definition        |
-| `template`          | string | Always `"level"`                                  |
-| `number`            | number | Level number (matches room `level.number`)        |
-| `name`              | string | Level name (matches room `level.name`)            |
-| `description`       | string | Narrative summary for tooling / documentation     |
-| `rooms`             | table  | Ordered list of room IDs belonging to this level  |
-| `start_room`        | string | Room ID where the player begins this level        |
-| `completion`        | table  | Array of completion criteria (OR'd)               |
-| `boundaries`        | table  | Entry/exit points for level transitions           |
-| `restricted_objects`| table  | Object IDs that should not cross to the next level|
-
-### Completion Criteria
-
-Each entry in the `completion` array describes one way the player can complete the level:
-
-| Field     | Type   | Description                                          |
-|-----------|--------|------------------------------------------------------|
-| `type`    | string | Trigger type: `"reach_room"` (more types as needed)  |
-| `room`    | string | Target room ID that triggers completion              |
-| `from`    | string | (optional) Room the player must arrive from          |
-| `message` | string | Narrative text shown on completion                   |
-
-Multiple entries are OR'd — any single match triggers completion. The `from` field is optional; if omitted, reaching the room from any direction counts.
-
-### Boundaries
-
-**Entry points** — rooms where the player can enter this level (typically `start_room` plus any alternate entry from a previous level).
-
-**Exit points** — specific room exits that lead to the next level:
-
-| Field            | Type   | Description                              |
-|------------------|--------|------------------------------------------|
-| `room`           | string | Room ID containing the exit              |
-| `exit_direction` | string | Direction key in the room's `exits` table|
-| `target_level`   | number | Level number the exit leads to           |
-
-### Restricted Objects
-
-Per Wayne's directive (`docs/design/levels/level-design-considerations.md`):
-
-> If a level designer does NOT want an object to transfer to the next level, there MUST be a task or puzzle that destroys, consumes, or removes that object before the player can enter the next level.
-
-The `restricted_objects` list declares which object IDs should not cross. The engine does **not** auto-strip them — the level designer must ensure a diegetic removal mechanism exists. This list is for validation and testing (Nelson can verify boundary states).
-
----
-
-## Current Levels
-
-### Level 1: The Awakening
-
-**File:** `src/meta/levels/level-01.lua`
-
-**Rooms (7):**
-
-| Room ID          | Name                 | Path Type       |
-|------------------|----------------------|-----------------|
-| `start-room`     | The Bedroom          | Critical path   |
-| `cellar`         | The Cellar           | Critical path   |
-| `storage-cellar` | The Storage Cellar   | Critical path   |
-| `deep-cellar`    | The Deep Cellar      | Critical path   |
-| `hallway`        | The Manor Hallway    | Critical path   |
-| `crypt`          | The Crypt            | Optional         |
-| `courtyard`      | The Inner Courtyard  | Optional (alt)   |
-
-**Completion:** Reach the hallway from the deep cellar (primary) or from the courtyard (alternate).
-
-**Exit to Level 2:** Hallway → NORTH (grand staircase).
-
----
-
-## Engine Integration (Future)
-
-The level data is passive for now — the engine does not enforce boundaries or check completion. Future integration points:
-
-1. **Status bar** — Already works via `room.level` (Smithers).
-2. **Completion check** — Engine loop checks `completion` criteria on room transitions; fires `on_level_complete` callback.
-3. **Boundary enforcement** — On exit transitions matching `boundaries.exit`, engine checks `restricted_objects` against player inventory and warns/blocks.
-4. **Level loader** — Engine loads level definitions at startup to build a level registry alongside the room registry.
-
-These are additive — the data model supports them without schema changes.
-
----
+Of these, the running engine consumes `intro`. The other fields are declarative descriptions of the level; the engine does not evaluate completion or enforce boundaries.
 
 ## Design Principles
 
-1. **Data over code** — Levels are metadata, not engine logic. Follows Principle 8.
-2. **Room-level field is denormalized** — Intentional duplication for fast UI reads. Level file is source of truth.
-3. **Completion is declarative** — Level files declare *what* triggers completion; the engine decides *when* to check.
-4. **Object restrictions are advisory** — The engine won't silently strip inventory. Designers must build diegetic removal puzzles.
-5. **Extensible** — New completion types (`solve_puzzle`, `collect_item`, `defeat_enemy`) can be added to the `type` field without schema changes.
+1. **Data over code:** levels are metadata, not engine logic (Principle 8).
+2. **Completion is declarative:** the level states *what* finishes it, independently of how it is checked.
+3. **Removal is diegetic:** if an object must not leave a level, a puzzle or task destroys, consumes or takes it before the player can exit. The engine never silently strips inventory; `restricted_objects` records the intent. See [level design considerations](../../design/levels/level-design-considerations.md).

@@ -1,8 +1,5 @@
 # Portal Object Pattern
 
-**Author:** Brockman (Documentation)  
-**Date:** 2026-03-26  
-**Status:** Current — reference implementation available  
 **Related:** `../rooms/room-exits.md`, `core-principles.md`, `../../design/verb-system.md`
 
 ---
@@ -173,8 +170,9 @@ transitions = {
 | `verb` | string | YES | Primary verb that triggers this transition (`"open"`, `"break"`, `"unbar"`) |
 | `aliases` | table | NO | Alternative verbs (`{"push", "swing"}`) |
 | `message` | string | NO | Message printed when transition fires |
-| `requires_strength` | number | NO | Strength tier required (1–5; player must have sufficient strength capability) |
-| `requires_tool` | table | NO | Tools that can trigger this transition |
+| `requires_strength` | number | NO | Strength tier the action is meant to need (1–5) |
+| `requires_tool` | string | NO | Tool capability associated with the transition |
+| `mutate` | table | NO | Property changes applied with the transition (e.g. keyword add/remove) |
 | `spawns` | table | NO | Item IDs to create in the room when transition fires |
 | `trigger` | string | NO | Custom event name (for other systems to detect) |
 
@@ -182,16 +180,16 @@ transitions = {
 
 ## 4. Passage Constraints
 
-Optionally define size/weight limits:
+Portals can describe their physical limits:
 
 ```lua
-max_carry_size = 4,        -- Size tier 1–6; player can't carry larger items through
-max_carry_weight = 50,     -- Weight limit in game units
-player_max_size = 5,       -- Player/creature size tier; creature can't fit if larger
-requires_hands_free = true, -- Player must carry items in containers, not hands
+max_carry_size = 4,         -- largest item size tier the opening admits
+max_carry_weight = 50,      -- heaviest item the passage admits
+player_max_size = 5,        -- largest body size tier that fits
+requires_hands_free = true, -- climbing-style passage that needs free hands
 ```
 
-**Currently informational** — the engine doesn't enforce these yet. Future `src/engine/traversal/init.lua` will validate before allowing traversal. For now, include them for completeness.
+These are descriptive metadata. Movement decides passage from the current state's `traversable` flag.
 
 ### Size Tier Reference
 
@@ -210,7 +208,7 @@ A door with `max_carry_size = 4` allows carrying chairs and chests through, but 
 
 ## 5. Complete Example: Simple Open Door
 
-**File:** `src/meta/objects/hallway-kitchen-door-east.lua`
+An illustrative portal:
 
 ```lua
 return {
@@ -279,7 +277,7 @@ return {
 
 ## 6. Complex Example: Multi-State Door (Bedroom-Hallway)
 
-**File:** `src/meta/objects/bedroom-hallway-door-north.lua`
+**File:** `src/meta/worlds/manor/objects/bedroom-hallway-door-north.lua` (abridged)
 
 A 4-state door with asymmetric sensory descriptions (barred on one side):
 
@@ -396,18 +394,18 @@ return {
 
 ### Paired Portal (Hallway Side)
 
-**File:** `src/meta/objects/bedroom-hallway-door-south.lua`
+**File:** `src/meta/worlds/manor/objects/bedroom-hallway-door-south.lua` (abridged)
 
-Same `bidirectional_id` ensures FSM sync:
+The same `bidirectional_id` keeps the two sides in the same state:
 
 ```lua
 return {
-    guid = "{87f65432-1a0b-9c8d-7e6f-5a4b3c2d1e0f}",
+    guid = "{a47ce304-4425-4bd0-a9e9-224b7c8baa8c}",
     template = "portal",
     
     id = "bedroom-hallway-door-south",
     name = "a heavy oak door",
-    keywords = {"door", "heavy door", "oak door", "barred door"},
+    keywords = {"door", "heavy door", "oak door", "barred door", "iron bar"},
     material = "oak",
     
     portal = {
@@ -416,73 +414,34 @@ return {
         direction_hint = "south",
     },
     
-    max_carry_size = 4,
-    max_carry_weight = 50,
-    player_max_size = 5,
-    
     initial_state = "barred",
     _state = "barred",
     
-    -- Hallway perspective: see iron bar brackets instead of having the bar on you
+    -- Hallway perspective: the bar is on this side and can be lifted
     states = {
         barred = {
             traversable = false,
-            description = "A heavy oak door with iron brackets. A thick bar rests in the brackets, barring passage.",
-            on_feel = "Iron brackets, cold and secure. A heavy bar blocks passage.",
-            on_listen = "Silence from beyond. The weight of the bar settling.",
+            name = "a barred oak door",
+            description = "A heavy oak door held shut by a thick iron bar in its brackets.",
+            on_feel = "The iron bar: cold, heavy, resting in brackets by its own weight. You could lift it.",
         },
-        unbarred = {
-            traversable = false,
-            description = "The door stands closed. The bar has been lifted from the brackets.",
-            on_feel = "The door is free now.",
-            on_listen = "Faint breathing sounds from beyond.",
-        },
-        open = {
-            traversable = true,
-            description = "The heavy oak door stands open.",
-            on_feel = "The open door frame.",
-            on_listen = "Sounds from the bedroom.",
-        },
-        broken = {
-            traversable = true,
-            description = "The doorway gapes open — the door has been destroyed.",
-            on_feel = "Jagged splinters.",
-        },
+        unbarred = { traversable = false, ... },
+        open     = { traversable = true, ... },
+        broken   = { traversable = true, ... },
     },
     
     transitions = {
-        -- Same transitions; FSM engine will sync state across bidirectional_id
-        {
-            from = "barred",
-            to = "unbarred",
-            verb = "unbar",
-            message = "You lift the heavy iron bar from its brackets.",
-        },
-        {
-            from = "unbarred",
-            to = "open",
-            verb = "open",
-            message = "You pull the door open.",
-        },
-        {
-            from = "open",
-            to = "unbarred",
-            verb = "close",
-            message = "You close the door.",
-        },
-        {
-            from = "barred",
-            to = "broken",
-            verb = "break",
-            requires_strength = 3,
-            message = "You slam into the door and break through!",
-            spawns = {"wood-splinters"},
-        },
+        { from = "barred",   to = "unbarred", verb = "unbar", aliases = {"lift bar", "remove bar"} },
+        { from = "unbarred", to = "open",     verb = "open",  aliases = {"push"} },
+        { from = "open",     to = "unbarred", verb = "close", aliases = {"shut"} },
+        { from = "unbarred", to = "barred",   verb = "bar",   aliases = {"lock", "replace bar"} },
+        { from = "barred",   to = "broken",   verb = "break", requires_strength = 3,
+          spawns = {"wood-splinters"} },
     },
 }
 ```
 
-**Note:** When either portal transitions, the FSM engine finds the paired portal (same `bidirectional_id`) and applies the same state change. No manual sync needed in verb handlers.
+**Note:** When either portal transitions, the FSM engine finds the paired portal (same `bidirectional_id`) and applies the same state, provided the partner defines that state. No manual sync is needed in verb handlers.
 
 ---
 
@@ -512,7 +471,7 @@ portal = {
 
 ## 8. Always-Blocked Portal (Boundary)
 
-A portal that represents an impassable boundary (currently always locked/barred):
+A portal that represents an impassable boundary:
 
 ```lua
 -- vault-door.lua
@@ -527,13 +486,10 @@ states = {
     },
 },
 
-transitions = {
-    -- Currently no transitions; permanently impassable
-    -- Future: add a multi-key unlock puzzle here
-}
+transitions = {},  -- permanently impassable
 ```
 
-No `portal.target` needed (engine won't try to traverse anyway). This is useful for representing locked areas that become accessible later via puzzle solutions.
+No `portal.target` is needed, because movement stops at the `traversable` check.
 
 ---
 
@@ -605,41 +561,15 @@ return {
 
 ---
 
-## 11. Creating a New Portal: Checklist
+## 11. Authoring a New Portal
 
-**Step 1: Generate GUIDs**
-- Portal GUID (Windows GUID format)
-- Bidirectional ID (if paired) — same GUID on both sides
-
-**Step 2: Choose States and Transitions**
-- What are the valid states? (e.g., open, closed, locked, broken)
-- Which states allow traversal? Mark with `traversable = true`
-- What verbs transition between states? (open, close, break, unbar)
-
-**Step 3: Define Sensory Properties**
-- `name` — what is it called?
-- `description` — what does it look like? (different per state)
-- `on_feel`, `on_smell`, `on_listen`, `on_taste` (at least feel)
-- `on_examine`, `on_knock`, `on_push`, `on_pull` (if interactable)
-
-**Step 4: Document Constraints** (even if engine doesn't validate yet)
-- `max_carry_size` — what items fit?
-- `max_carry_weight` — how heavy?
-- `player_max_size` — do only small creatures fit?
-
-**Step 5: Create Portal Files**
-- `src/meta/objects/{id}.lua` — create the portal object file
-- If paired: `src/meta/objects/{id}-paired}.lua` with matching `bidirectional_id`
-
-**Step 6: Room Integration**
-- Add portal instance to room's `instances` list
-- Add exit reference to room's `exits` table: `direction = { portal = "object-id" }`
-- Ensure destination room exists
-
-**Step 7: Test**
-- `look` — verify portal appears in room
-- `[verb]` — verify transitions work
-- Traversal: verify movement works and opposite portal syncs (if bidirectional)
+1. **Generate GUIDs** — a portal GUID (Windows GUID format) and, for paired portals, one `bidirectional_id` shared by both sides.
+2. **Choose states and transitions** — which states exist, which are `traversable`, and which verbs move between them (open, close, break, unbar).
+3. **Write sensory properties** — `name` and `description` per state; `on_feel` at minimum, plus `on_smell`, `on_listen`, `on_taste`, `on_examine`, `on_knock`, `on_push`, `on_pull` as they apply.
+4. **Describe the passage** — `max_carry_size`, `max_carry_weight`, `player_max_size`.
+5. **Create the files** — `src/meta/worlds/{world}/objects/{id}.lua` for each side.
+6. **Integrate with the room** — add the instance to `instances`, add `direction = { portal = "object-id" }` to `exits`, and make sure the destination room exists.
+7. **Play it** — `look`, the transition verbs, traversal, and state sync on the other side.
 
 ---
 
@@ -647,9 +577,10 @@ return {
 
 - **Room Exit Architecture** — `../rooms/room-exits.md` (how portals fit into movement)
 - **Core Principles** — `core-principles.md` (Principle 6: sensory depth, Principle 8: engine executes metadata)
-- **FSM Lifecycle** — `../engine/fsm-object-lifecycle.md` (how FSM transitions work)
+- **FSM Lifecycle** — `../../design/fsm-object-lifecycle.md` (how FSM transitions work)
 - **Verb System** — `../../design/verb-system.md` (portal verbs: open, close, break, etc.)
 
 ---
 
-*This pattern document is the canonical reference for creating portal objects. When in doubt, refer to the example implementations in `src/meta/objects/` — they demonstrate all major patterns.*
+*This pattern document is the reference for creating portal objects. The portal objects in `src/meta/worlds/manor/objects/` demonstrate the major patterns.*
+

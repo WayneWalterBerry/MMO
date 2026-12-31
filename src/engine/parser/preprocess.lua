@@ -4,7 +4,7 @@
 --
 -- Architecture: Table-driven pipeline of composable transform stages.
 -- Each stage: string → string (pure transform). Pipeline controls execution order.
--- See docs/architecture/engine/parser/parser-strategy.md for rationale.
+-- See docs/architecture/engine/parser/parser-tier-2-basic.md.
 --
 -- Extracts:
 --   preprocess.natural_language(input) -> verb, noun or nil, nil

@@ -1,15 +1,13 @@
 # Creature Loading — Engine Architecture
 
-**Last updated:** 2026-08-16  
 **Audience:** Engine developers modifying `src/engine/`  
-**Owner:** Bart (Architecture Lead)  
-**Prerequisite reading:** `docs/architecture/meta/creature-template.md`, `docs/architecture/objects/core-principles.md`
+**Prerequisite reading:** [creature-template.md](creature-template.md), [core-principles.md](core-principles.md)
 
 ---
 
 ## Overview
 
-Creature `.lua` files are loaded by the same sandboxed loader that handles every other object in the engine. There is no creature-specific loader code — the engine treats creatures as objects that happen to have the `animate = true` flag. This document describes the exact sequence: sandbox → template resolution → GUID registration → creature tick enrollment.
+Creature `.lua` files are loaded by the same sandboxed loader that handles every other object in the engine. There is no creature-specific loader code — the engine treats creatures as objects that happen to have the `animate = true` flag. This document describes the exact sequence: sandbox → template resolution → instance placement → registration → creature tick enrollment.
 
 ---
 
@@ -50,20 +48,20 @@ source string → loadstring/load() with sandbox env → pcall(chunk) → return
 
 ## 2. Template Resolution
 
-Every creature definition declares `template = "creature"`. The engine resolves this against the creature base template (`src/meta/templates/creature.lua`) via `loader.resolve_template()`.
+Creature definitions live in `src/meta/worlds/{world}/creatures/`. Every definition declares `template = "creature"`. At startup, `main.lua` loads each creature file, resolves it against the creature base template (`src/meta/templates/creature.lua`) with `loader.resolve_template()`, and stores the result in `base_classes`, keyed by normalized GUID.
 
 ### Resolution Sequence
 
 ```
-creature.lua (instance) ──deep_merge──> creature template (base)
-                                         │
-                                         ▼
-                                    resolved object
+creature template (defaults) + creature.lua (overrides)
+                      │
+                      ▼  deep_merge
+                 base class
 ```
 
-1. **Load base template:** The creature template is loaded from `src/meta/templates/creature.lua` by the same `loader.load_source()` pipeline. The template defines defaults for all creature fields.
+1. **Load base template:** The creature template is loaded by the same `loader.load_source()` pipeline and defines defaults for all creature fields.
 
-2. **Deep merge:** `deep_merge(template, instance)` copies all template fields into a new table, then overlays the instance's fields on top. The instance always wins for any key it defines.
+2. **Deep merge:** `deep_merge(template, definition)` copies all template fields into a new table, then overlays the definition's fields on top. The definition wins for any key it defines.
 
 3. **Consume template field:** After resolution, `resolved.template = nil`. The `template` field is a loader directive — it does not persist at runtime.
 
@@ -75,7 +73,7 @@ creature.lua (instance) ──deep_merge──> creature template (base)
 | Instance has key, template doesn't | Instance value used |
 | Both have key (scalar) | Instance wins |
 | Both have key (table) | Recursive deep merge |
-| Both have key (array) | Instance replaces template array (not appended) |
+| Both have key (array) | Merged by index, like any table (not appended) |
 
 ### What the Template Provides
 
@@ -102,7 +100,7 @@ The creature template (`src/meta/templates/creature.lua`) supplies these default
 | `awareness` | `{sight_range=1, ...}` | Perception ranges |
 | `health` / `max_health` | `10` | Mortality baseline |
 
-Creature instances override specific fields (e.g., rat overrides `size = "tiny"`, `weight = 0.3`, and provides creature-specific states, drives, and reactions).
+Creature definitions override specific fields (e.g., rat overrides `size = "tiny"`, `weight = 0.3`, and provides creature-specific states, drives, and reactions).
 
 ---
 
@@ -122,23 +120,23 @@ The `loader.resolve_instance()` function:
 1. Looks up the base class by normalized GUID in `base_classes`.
 2. Deep-merges any `overrides` from the instance specification.
 3. Resolves the template if not already resolved.
-4. Sets `instance.id` to the instance-specific ID (e.g., `"cellar-rat"`).
-5. Clears `instance.guid` — GUID belongs to the base class, not the instance.
-6. Clears `instance.contents` — rebuilt from the instance tree.
+4. Sets `id` to the instance-specific ID (e.g., `"cellar-rat"`) and records `type_id`.
+5. Clears `guid` — the GUID belongs to the base class, not the instance.
+6. Empties `contents` — rebuilt from the instance tree.
 
 **Key point:** Multiple instances of the same creature base can exist. Each gets a unique ID via the room's instance specification. The base creature file (e.g., `rat.lua`) serves as the prototype; room placement creates concrete instances.
 
 ---
 
-## 4. GUID Registration
+## 4. Registration
 
-After template resolution and instance placement, each creature instance is registered in the global registry (`src/engine/registry/init.lua`).
+After instance resolution, each creature instance is registered in the global registry (`src/engine/registry/init.lua`).
 
 ```lua
 registry:register(instance_id, resolved_object)
 ```
 
-- The registry indexes by `id` (primary key) and by `guid` (secondary index).
+- The registry indexes by `id` (primary key) and, when an object has one, by `guid` (secondary index).
 - `find_by_keyword()` matches against `keywords` arrays and `name` fields — this is how the parser resolves player input like "rat" to a creature object.
 - `find_by_category("creature")` returns all objects with `"creature"` in their `categories` array.
 
@@ -198,27 +196,27 @@ After death reshape (`reshape_instance()`), the engine explicitly sets `animate 
 |-------|------|-----|
 | `animate` | `boolean` | Gate for creature tick enrollment |
 | `_state` | `string` | FSM current state — tick checks this for dead state |
-| `on_feel` | `string` | Primary sense in darkness (Principle 6) |
+| `on_feel` | `string` | Primary sense in darkness |
 
 ### Required for Full Behavior (engine handles nil safely, but creature will be inert)
 
 | Field | Type | Fallback |
 |-------|------|----------|
-| `behavior` | `table` | Empty table → creature idles every tick |
+| `behavior` | `table` | Template defaults (no aggression or wander chance) |
 | `drives` | `table` | Empty table → no drive updates, no fear/hunger scoring |
 | `reactions` | `table` | Empty table → no stimulus response |
-| `movement` | `table` | Nil → creature cannot move between rooms |
-| `states` | `table` | Required for FSM transitions; nil = no state changes |
-| `transitions` | `table` | Required for FSM; nil = creature stays in initial state |
-| `health` / `max_health` | `number` | Required for combat/morale; nil = immortal (no death check) |
+| `movement` | `table` | Template default (cannot open doors) |
+| `states` | `table` | Template's four base states (state text and sounds) |
+| `health` / `max_health` | `number` | Template default of 10; used by combat and morale |
 
 ### Optional (engine ignores if absent)
 
 | Field | Type | Purpose |
 |-------|------|---------|
-| `awareness` | `table` | Future-phase perception ranges |
+| `awareness` | `table` | Descriptive perception ranges |
+| `transitions` | `table` | Declared state graph |
 | `body_tree` | `table` | Combat zone targeting |
-| `combat` | `table` | Natural weapons, armor, combat behavior |
+| `combat` | `table` | Natural weapons and combat behavior |
 | `loot_table` | `table` | Probabilistic drops on death |
 | `death_state` | `table` | In-place reshape on death (D-14) |
 | `respawn` | `table` | Timer-based respawn after death |
@@ -243,8 +241,8 @@ The loader and registry fail gracefully:
 
 ## See Also
 
-- **Creature Template:** `docs/architecture/meta/creature-template.md` — full template field reference
-- **Core Principles:** `docs/architecture/objects/core-principles.md` — Principles 1, 2, 8
-- **Instance Model:** `docs/architecture/meta/instance-model.md` — base → instance inheritance
-- **Creature Behavior Engine:** `docs/architecture/meta/creature-behavior-engine.md` — tick loop
-- **Creature System (engine):** `docs/architecture/engine/creature-system.md` — engine module API
+- [Creature Template](creature-template.md) — template field reference
+- [Core Principles](core-principles.md) — Principles 1, 2, 8
+- [Instance Model](instance-model.md) — base → instance inheritance
+- [Creature Behavior Engine](creature-behavior-engine.md) — tick loop
+- [Creature System](../engine/creature-system.md) — engine module API

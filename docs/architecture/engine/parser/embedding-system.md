@@ -12,13 +12,13 @@ For where it sits in the parser, see the [pipeline overview](parser-pipeline-ove
 | `src/engine/parser/embedding_matcher.lua` | Matching |
 | `src/engine/parser/bm25_data.lua` | IDF values and average phrase length |
 | `src/engine/parser/synonym_table.lua` | Player words mapped to canonical verbs |
-| `src/engine/parser/word_similarity.lua` | Sparse word-to-word similarity table (about 200 words) |
+| `src/engine/parser/word_similarity.lua` | Sparse word-to-word similarity table |
 | `src/engine/parser/json.lua` | JSON decoder |
 | `src/assets/parser/embedding-index.json` | Phrase index |
 
 ## Phrase index
 
-`embedding-index.json` is about 934 KB and holds 11,755 phrases covering 63 verbs and 120 nouns.
+`embedding-index.json` is a flat list of phrases, each tagged with the verb and noun it stands for.
 
 ```json
 {
@@ -50,7 +50,7 @@ The returned score is the raw BM25 score. The returned noun is the matched phras
 
 If `bm25_data.lua` cannot be loaded, the matcher uses Jaccard token overlap instead.
 
-A further mode, `phase3`, adds a context recency bonus of 0.1 per step. The game does not enable it.
+The instance's `scoring_mode` selects the scoring variant and its threshold. The game leaves it unset. The `phase3` variant adds a context recency bonus of 0.1 per step.
 
 ## Threshold
 
@@ -69,18 +69,12 @@ A further mode, `phase3`, adds a context recency bonus of 0.1 per step. The game
 | `scripts/generate_parser_data.py` | Object, room and verb sources | Training pairs CSV (`--mode local` or `llm`) |
 | `scripts/build_embedding_index.py` | `data/parser/training-pairs.csv` | Index JSON and `.json.gz`; vectors are left out unless `--no-slim` is given |
 
-The committed index cannot currently be reproduced with these scripts:
-
-- `generate_parser_data.py` reads `src/meta/objects` and `src/meta/world`. Object and room files are under `src/meta/worlds/`, so it produces no pairs.
-- `training-pairs.csv` has 4,579 rows; the index has 11,755 phrases. Running the build script replaces the index with a smaller one.
-- `bm25_data.lua` was generated from 11,131 phrases. Its header names `scripts/add_missing_objects.py`, which is not in the repository.
-
 ## Other index files
 
 | File | Contents |
 |------|----------|
-| `src/assets/parser/embedding-index.json.gz` | 4,337 phrases with 384-dimension vectors |
-| `resources/archive/embedding-index-full.json` | The same number of phrases, uncompressed, with vectors |
+| `src/assets/parser/embedding-index.json.gz` | Phrases with 384-dimension vectors |
+| `resources/archive/embedding-index-full.json` | The same, uncompressed |
 
 The Lua parser reads neither file.
 
@@ -101,4 +95,4 @@ lua test/parser/bench-tier2-benchmark.lua
 lua test/parser/bench-inverted-index.lua
 ```
 
-Matcher tests are in `test/parser/`, including `test-bm25-deep.lua`, `test-bm25f-disambiguation.lua`, `test-context-boost.lua`, `test-issue-174-embedding-overhaul.lua` and `test-bare-object-name.lua`.
+Matcher tests are in `test/parser/`, including `test-bm25-deep.lua`, `test-bm25f-disambiguation.lua`, `test-context-boost.lua` and `test-bare-object-name.lua`.

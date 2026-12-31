@@ -4,7 +4,7 @@
 **Date:** 2026-07-19  
 **Issue:** #106  
 **Status:** Technical specification — ready for Nelson (TDD) and implementation  
-**Companion doc:** `docs/architecture/engine/parser/prime-directive-roadmap.md` (design intent, by Bart)
+**Companion doc:** `projects/parser-improvements/prime-directive-roadmap.md` (design intent, by Bart)
 
 ---
 
@@ -12,7 +12,7 @@
 
 Player input flows through a well-defined sequence. The existing `preprocess.lua` pipeline is table-driven (11 stages), feeding into verb dispatch (`loop/init.lua`), with the embedding fallback and GOAP planning as post-dispatch layers. The five new tiers slot into this pipeline at specific points.
 
-The tier numbers in this document are its own work items, not the [parser tiers](parser/README.md).
+The tier numbers in this document are its own work items, not the [parser tiers](../../docs/architecture/engine/parser/README.md).
 
 ### Current Flow (As-Built)
 

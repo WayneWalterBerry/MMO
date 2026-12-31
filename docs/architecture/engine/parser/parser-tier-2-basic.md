@@ -42,8 +42,6 @@ The command arrives with polite wording already removed by [Tier 1](parser-tier-
 
 A stage is added with `table.insert(preprocess.pipeline, position, stage)`. Setting `preprocess.debug = true` prints each change.
 
-`src/engine/parser/idioms.lua` and `questions.lua` are not part of this pipeline and are used only by tests.
-
 ## Dispatch
 
 For each command the loop:

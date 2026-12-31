@@ -1,48 +1,52 @@
 # Architecture Overview
 
-**Version:** 1.3  
-**Last Updated:** 2026-03-22
-**Author:** Brockman (Documentation)  
-**Purpose:** High-level map of how all systems fit together. Detailed specs are in linked docs.
+A high-level map of how the systems fit together. Detailed specifications are in the linked docs.
 
 ---
 
-## 🏛️ Core Architecture Principles
+## Core Architecture Principles
 
-The MMO engine is built on **four foundational design patterns**. These are not features bolted on—they are the pillars of engine design:
+The engine rests on four design patterns.
 
-### 1. **Finite State Machines (FSM)**
-Objects declare all possible states and transitions via metadata. Content authors design states (lit/unlit, open/closed, locked/unlocked), and the engine enforces transitions through consumable ticks and verb handlers. No state is hardcoded—everything is declarative in object `.lua` files.
+### 1. Finite State Machines (FSM)
+Objects declare their states and transitions as metadata. Content authors design the states (lit/unlit, open/closed, locked/unlocked) and the engine enforces the transitions through verb handlers and timers. No object state is hardcoded in the engine.
 
 **See:** [Object System (Layer 4)](#layer-4-object-system), [Layer 9: Consumables & Temporal Effects](#layer-9-consumables--temporal-effects)
 
-### 2. **Parser Pipeline (6-Tier Hierarchical Recovery)**
+### 2. Parser Pipeline (6-Tier Hierarchical Recovery)
 Players type natural language commands. The parser has six tiers: politeness stripping, input normalization and verb dispatch, phrase matching, goal planning, a context window, and fuzzy object-name resolution. No tier calls a language model at runtime.
 
 **See:** [Layer 2: Parser System](#layer-2-parser-system)
 
-### 3. **Engine Hooks (Event-Driven Extensibility)** ⭐ CORE PRINCIPLE
-Game mechanics that fire on events are not hardcoded—they're registered handlers that metadata authors wire into their content. Hooks fire at engine integration points (player movement, inventory changes, timers, room arrivals) and apply effects without engine code changes. This is distinct from FSM: hooks are **game-wide event reactions**, FSM is **per-object state management**. Together they enable complex behaviors: `on_traverse` hook fires → checks inventory → triggers FSM transition.
+### 3. Engine Hooks (Event-Driven Extensibility)
+Behaviour that reacts to game events (moving, taking, wearing) is declared by object and room metadata, not written into verb handlers. Hooks are about **what else happens when an event occurs**; an FSM is about **how one object changes state**. A hook can trigger a transition: passing through a draughty doorway can move a carried candle out of `lit`.
 
-**See:** [Engine Hooks](#layer-35-engine-hooks-event-driven-extensibility) (below), [docs/architecture/engine/event-handlers/](engine/event-handlers/)
+**See:** [Engine Hooks](#layer-35-engine-hooks-event-driven-extensibility), [event handler docs](engine/event-handlers/README.md)
 
-### 4. **JIT (Just-In-Time) Web Delivery**
-The engine is too large to ship in a single download. Instead, a 3-layer delivery pipeline bootstraps the game: (1) bootstrapper (entry point), (2) compressed core engine, (3) individual metadata files loaded on-demand as player explores the world.
+### 4. JIT (Just-In-Time) Web Delivery
+The browser build is delivered in three layers: (1) a bootstrapper, (2) the compressed engine, (3) individual metadata files fetched on demand as the player explores.
 
-**See:** [docs/architecture/web/jit-loader.md](web/jit-loader.md)
+**See:** [JIT loader](web/jit-loader.md)
 
 ---
 
-### Object System Principles
+## Object System Principles
 
-**See [Core Architecture Principles](meta/core-principles.md) for the nine principles governing object behavior, including:**
-1. Code-Derived Mutable Objects
-2. Base Objects → Object Instances
-3. Objects Have FSM; Instances Know Their State
-4. Composite Objects Encapsulate Inner Objects
-5. Multiple Instances Per Base Object; Each Instance Has a Unique GUID
-6. Objects Exist in Sensory Space; State Determines Perception
-7. Objects Exist in Spatial Relationships
+[Core Architecture Principles](meta/core-principles.md) defines the rules governing object behaviour:
+
+| # | Principle |
+|---|-----------|
+| 0 | Objects are inanimate |
+| 0.5 | Room `.lua` files use deep nesting |
+| 1 | Code-derived mutable objects |
+| 2 | Base objects → object instances |
+| 3 | Objects have FSMs; instances know their state |
+| 4 | Composite objects encapsulate inner objects |
+| 5 | Multiple instances per base object, each with a unique identity |
+| 6 | Objects exist in sensory space; state determines perception |
+| 7 | Objects exist in spatial relationships |
+| 8 | The engine executes metadata; objects declare behavior |
+| 9 | Material consistency |
 
 ---
 
@@ -50,19 +54,20 @@ The engine is too large to ship in a single download. Instead, a 3-layer deliver
 
 ### Layer 1: Engine Core
 
-**Runtime:** Lua (5.4)  
+**Runtime:** Pure Lua with no external dependencies. It runs natively and, through Fengari, in the browser.
 **Entry Point:** `src/main.lua`
 
-The engine is a **self-modifying Lua interpreter**. All game state is represented as Lua code/data. When the player acts, the engine rewrites the object definitions to reflect new state.
+Game state is held as Lua tables built from Lua source. Objects change either by FSM transition or by having their definition rewritten and hot-swapped.
 
 **Core Files:**
-- `src/engine/loop/init.lua` — Main game loop (read command → parse → verb dispatch → tick → render)
-- `src/engine/parser/` — Parser modules (see [Layer 2](#layer-2-parser-system))
-- `src/engine/verbs/init.lua` — Verb handlers (31 verbs, pluggable)
-- `src/engine/registry/init.lua` — Object registry (load, store, query)
-- `src/engine/loader/init.lua` — Object template resolution + inheritance
-- `src/engine/containment/init.lua` — Containment validation (5-layer checks)
-- `src/engine/mutation/init.lua` — Code rewrite engine (object state transitions)
+- `src/engine/loop/init.lua`: main game loop (read line → parse → verb dispatch → tick)
+- `src/engine/parser/`: parser modules (see [Layer 2](#layer-2-parser-system))
+- `src/engine/verbs/`: verb handlers, grouped into modules by theme
+- `src/engine/registry/init.lua`: object registry
+- `src/engine/loader/init.lua`: sandboxed loading and template resolution
+- `src/engine/containment/init.lua`: containment validation
+- `src/engine/fsm/init.lua`: state transitions and timers
+- `src/engine/mutation/init.lua`: code rewrite engine
 
 ---
 
@@ -94,385 +99,229 @@ Tier 3 is not involved, because `light` is a known verb.
 
 ### Layer 2.5: Terminal UI (Split-Screen Display)
 
-**Design:** Classic IF split-screen: output window (scrollable, top), status bar (top line), input line (bottom).
+A classic interactive-fiction split screen, in pure Lua with ANSI escape codes (`src/engine/ui/`):
 
-**Components:**
-- **Output Window:** Renders all game output (action results, sensory descriptions). Scrollback buffer holds 500 lines. User can scroll up/down with `/up`, `/down`, `/bottom` commands.
-- **Status Bar:** Single-line display at screen top. Left-justified (player name, location) / right-justified (light state, health, etc.). Updates per turn.
-- **Input Line:** Bottom line where player types commands. Cursor visible. Separate from output — no game output mixes with user input.
-- **ANSI Escape Codes:** Pure Lua implementation, no C libraries. Windows-compatible. Uses scroll regions to isolate status bar.
+- **Status bar** (top line): level, room and game time on the left; health (when injured) and stress on the right.
+- **Output window:** all game output, with 500 lines of scrollback. `/up`, `/down` and `/bottom` scroll it.
+- **Input line** (bottom): kept apart so that output never mixes with what the player is typing.
 
-**Implementation:**
-- `src/engine/ui/init.lua` — Terminal UI module
-- `display.ui` hook intercepts all `print()` calls
-- `--no-ui` flag for fallback to simple REPL (test mode, piped input)
-
-**See Also:** Detailed design in (future: `docs/design/terminal-ui.md`)
+`src/engine/display.lua` wraps `print()` so that handlers print normally and the text is word-wrapped and routed to the output window. `--no-ui` (and `--headless`) select a plain line-based REPL for tests and piped input. The browser build has its own [web presentation](ui/web-presentation.md).
 
 ---
 
-### Layer 2.75: Timed Events & Ambient Output
+### Layer 2.75: Timed Events
 
-**Design:** Objects declare embedded timers that emit ambient events to the output window.
+A state can declare a timed event. When its delay expires, the object moves to the target state, and the matching `auto` transition supplies the message:
 
-**Types:**
-- **One-shot timers:** Fire once after N time units (time bomb, timed door unlock)
-- **Recurring timers:** Fire repeatedly every N time units (clock chime, dripping water, creaking floorboards)
-
-**Example (Wall Clock in Bedroom):**
 ```lua
-timers = {
-  {
-    name = "hourly_chime",
-    interval = 3600,  -- 1 in-game hour in seconds
-    recurring = true,
-    message = function(self, now)
-      local hour = math.floor((now % 86400) / 3600)
-      local chime_count = (hour == 0) and 12 or (hour % 12)
-      return ("The clock chimed %d time%s."):format(chime_count, chime_count == 1 and "" or "s")
-    end
-  }
+states = {
+    lit = {
+        casts_light = true,
+        timed_events = {
+            { event = "transition", delay = 7200, to_state = "spent" },  -- game seconds
+        },
+    },
+},
+transitions = {
+    { from = "lit", to = "spent", trigger = "auto", condition = "timer_expired",
+      message = "The candle flame gutters and dies." },
 }
 ```
 
-**Output:** Emitted regardless of player action. Creates sense of world simulation.
+Recurring behaviour is a cycle of states: the wall clock moves through one state per hour, chiming on each transition. Messages appear whatever the player is doing, which makes the world feel alive.
 
 ---
 
 ### Layer 3: Verb Dispatch
 
-**Count:** 31 verbs across 4 categories
+Verb modules in `src/engine/verbs/` (sensory, movement, acquisition, containers, fire, crafting, combat, meta and others) register handlers into one table, called as `handler(context, noun)`.
 
-#### Navigation & Perception (7)
-LOOK, EXAMINE, FEEL, SMELL, TASTE, LISTEN, READ
-
-#### Inventory (6)
-TAKE, DROP, INVENTORY, WEAR, PUT, OPEN, CLOSE
-
-#### Object Interaction (8)
-LIGHT, STRIKE, EXTINGUISH, BREAK, TEAR, WRITE, CUT, SEW, PRICK
-
-#### Movement (6+)
-NORTH, SOUTH, EAST, WEST, UP, DOWN, GO, ENTER, EXIT, DESCEND, CLIMB (all route through unified `handle_movement`)
-
-#### Meta (2)
-HELP, QUIT
-
-**Architecture: Generic Handlers + Object-Owned FSM**
-
-Verb handlers in `src/engine/verbs/init.lua` are generic infrastructure — they dispatch commands but contain NO object-specific logic. 
-
-Example: The OPEN handler doesn't have special cases for "wooden doors," "drawers," "cursed gates," or "time-locked safes." Instead, each object declares its own transitions and prerequisites in its FSM metadata:
+**Generic handlers, object-owned state machines.** A handler has no special cases for wooden doors, drawers or trapdoors. Each object declares which transitions a verb may cause:
 
 ```lua
--- In src/meta/rooms/bedroom-door.lua
-mutations = {
-    open = {
-        requires_tool = "key",       -- Only object knows it needs a key
-        requires_skill = nil,
-        becomes = "bedroom-door-open",
-        message = "The door swings inward.",
-        timed_revert = 30            -- Door auto-closes after 30 ticks
-    }
+-- From a door portal object
+states = {
+    unbarred = { traversable = false },
+    open     = { traversable = true },
+},
+transitions = {
+    { from = "unbarred", to = "open", verb = "open", aliases = {"push"},
+      message = "You push the door open." },
 }
 ```
 
-When the OPEN handler runs:
-1. Engine finds the target object (bedroom-door)
-2. Looks up the object's transition rules (mutations.open)
-3. Checks prerequisites from the **object's FSM**, not engine code
-4. Executes the mutation (replaces object definition)
-5. Returns the object's message
+The `open` handler finds the object, looks for a transition from its current state for this verb, checks any requirement (such as `requires_tool`), applies it and prints its message. New object types therefore need no engine changes.
 
-**Result:** The engine is truly generic. Objects own their state machines. This enables:
-- Cursed interactions (object FSM returns nonsense messages)
-- Room-specific verb behavior (via object-specific mutations)
-- Dynamic verb adaptation (object mutations change based on universe state)
-- No engine changes needed for new object types
+**Tool resolution:** when an action requires a capability, the engine searches what the player carries for an object whose `provides_tool` matches. The first match wins.
 
-**Movement Handler Unification:**
-- All movement verbs route through `handle_movement(ctx, direction)`
-- Handles: direction alias resolution, keyword search, exit accessibility checks (locked doors)
-- Room transition: updates `ctx.current_room`, loads room contents, resets view
-
-**Verb Handler Pattern:**
-```lua
-verb.LIGHT = function(ctx, target, tool)
-    -- 1. Resolve target object
-    -- 2. Check for requires_tool capability
-    -- 3. Check for success conditions (light source present, object lightable)
-    -- 4. Execute mutation (swap object definition)
-    -- 5. Print message
-    -- 6. Return success/fail
-end
-```
-
-**Tool Resolution:** Verbs can request capabilities (`requires_tool`). Engine searches player inventory for matching `provides_tool`. First match wins.
+**Movement:** all movement verbs route through one `handle_movement` function, which resolves direction aliases and exit keywords, checks that the passage is traversable, runs hooks and changes the current room. See [player movement](player/player-movement.md).
 
 ---
 
 ### Layer 3.5: Engine Hooks (Event-Driven Extensibility)
 
-**Design:** Game mechanics that react to events are not hardcoded into verb handlers. Instead, they're **registered handlers that fire at engine integration points**, allowing metadata authors to wire them into content without writing engine code.
+Hooks let metadata add behaviour at defined points in the engine. They come in three forms:
 
-**Key Distinctions:**
-- **FSM** (Layer 4): Per-object state machines. Objects declare states and transitions. Content authors define what states exist and prerequisites for transitions.
-- **Engine Hooks** (Layer 3.5): Game-wide event reactions. Engine developers build handlers. Content authors wire them via metadata. Hooks can *trigger* FSM transitions but don't *own* object state.
+| Form | Example | Supplied by metadata |
+|------|---------|----------------------|
+| Declarative effect | `on_traverse = { wind_effect = { ... } }` on a portal or exit | Data naming a registered effect type |
+| Function callback | `on_pickup`, `on_wear`, `on_enter_room` | A function on the object or room |
+| One-shot text | `event_output = { on_wear = "..." }` | A line printed the first time only |
 
-**How It Works:**
+For the declarative form, the engine supplies the code. `src/engine/traverse_effects/registry.lua` maps a type to a handler:
 
-1. **Engine registers handlers at startup:**
-   ```lua
-   hooks.register("on_traverse", "wind_effect", wind_effect_handler)
-   ```
+```lua
+traverse_effects.register("wind_effect", wind_effect_handler)
+```
 
-2. **Metadata declares which hook to invoke + parameters:**
-   ```lua
-   -- In room metadata
-   exits = {
-       down = {
-           target = "cellar",
-           on_traverse = {
-               type = "wind_effect",
-               extinguishes = { "candle" },
-               message = "A chill updraft snuffs your candle!"
-           }
-       }
-   }
-   ```
+When the player passes through, `wind_effect` finds carried flames named in `extinguishes`, moves them out of `lit` unless they are `wind_resistant`, and then the player arrives in the new room.
 
-3. **Engine dispatches at the right moment:**
-   - Player types "go down" → `handle_movement()` validates exit
-   - Engine calls `hooks.dispatch("on_traverse", exit.on_traverse, ctx)`
-   - Wind handler runs → checks inventory → FSM transitions candle lit→extinguished
-   - Player moves to new room
-
-**Currently Implemented Hooks:**
-- `on_traverse` — Fires when player moves through an exit. Existing: `wind_effect` (extinguishes unprotected items).
-
-**Proposed Hook Types** (12 planned):
-- `on_enter_room` — Room arrival effects (ambiance, traps, discoveries)
-- `on_leave_room` — Room departure effects (locks, collapses)
-- `on_pickup` — Item acquisition (curses, stat changes)
-- `on_drop` — Item drop (fragile breaks, spills)
-- `on_examine` — Examination discovery (secret compartments, knowledge)
-- `on_combine` — Item combination (crafting, reactions)
-- `on_use` — Item usage on target
-- `on_timer` — Threshold-based effects
-- `on_first_visit` — First visit to room
-- `on_death` — Player health reaches zero
-- `on_npc_react` — NPC observes player action
-
-**Architecture:**
-- **Registry:** `src/engine/hooks/init.lua` — Central registry + dispatch logic
-- **Handlers:** Separate modules in `src/engine/hooks/` (e.g., `on_traverse.lua`, future: `on_pickup.lua`)
-- **Integration Points:** Single call to `hooks.dispatch()` at each engine event location
-
-**Why This Matters:**
-Hooks enable puzzle designers to create complex behaviors without touching engine code. All future game mechanics that fire on events should be hooks, not hardcoded verb extensions. This keeps the engine simple, extensible, and content-driven.
-
-**See:** [docs/architecture/engine/event-handlers/](engine/event-handlers/) for detailed hook specifications and [puzzle-designer-guide.md](engine/event-handlers/puzzle-designer-guide.md) for authoring guide.
+Puzzle designers can compose behaviour from these without touching engine code. See [hook forms and design rules](engine/event-handlers/about.md) and the [puzzle designer guide](engine/event-handlers/puzzle-designer-guide.md).
 
 ---
 
 ### Layer 2.5.5: Multi-Room System
 
-**Design:** World is multi-room. All rooms load at startup. Objects persist across room boundaries.
+The world has many rooms sharing one object registry.
 
-**Architecture:**
-- **Room Registry:** `context.rooms = { bedroom = {...}, cellar = {...}, ... }`
-- **Object Registry:** Single shared registry across all rooms
-- **Room Contents:** Each room has `room.contents` array (which objects are in this room)
-- **Player Location:** `ctx.current_room` tracks current room ID (see [player/player-movement.md](player/player-movement.md))
+- **Room definitions** live in `src/meta/worlds/<world>/rooms/`. The terminal build loads them all at startup; the web build fetches them on demand.
+- **`context.rooms`** maps room id to room; **`context.current_room`** is where the player is.
+- **Room contents:** `room.contents` lists the objects in the room.
+- **Persistence within a session:** an object dropped in one room is still there when the player returns.
+- **Ticking:** environmental checks (such as material thresholds) run for the current room and the player's hands. Running timers are global.
 
-**Loading:**
-- Startup: Load all `.lua` files from `src/meta/rooms/`
-- Each room returns: `{ id, name, description, contents, ...}`
-- Rooms instantiated into `context.rooms` table
-
-**Movement:**
-- See [player/player-movement.md](player/player-movement.md) for complete movement mechanics
-- Summary: Player types "go north" → `handle_movement` looks up exit → checks accessibility → transitions `ctx.current_room` → resets view
-
-**Object Persistence:**
-- Drop item in bedroom → item stays in registry with `location = "bedroom"`
-- Move to cellar → return to bedroom → item still there
-- Objects tick only in current room + player hands (prevents resource burn in other rooms)
+See [player movement](player/player-movement.md).
 
 ---
 
 ### Layer 4: Object System
 
-**Architecture:** Single Lua file per logical object (including all states/parts).
+One Lua file defines a logical object, including all its states and parts.
 
-#### Object Definition Structure
 ```lua
-{
+return {
+    guid = "{...}",
+    template = "small-item",        -- inherit defaults from a template
     id = "candle",
-    name = "A tapered candle",
+    name = "a tallow candle",
+    keywords = {"candle", "tallow candle"},
     size = 1,
-    weight = 0.1,
-    template = "small-item",           -- Inherit defaults from template
-    provides_tool = "fire_source",      -- Optional: what capability does this provide?
-    casts_light = true,                 -- Optional: does this emit light?
-    on_look = function(self) return "..." end,
-    on_feel = "Smooth wax.",
-    on_smell = "Pleasant vanilla scent.",
-    mutations = {
-        extinguish = {
-            becomes = "candle",         -- Return to unlit state
-            message = "The flame goes out.",
-        }
-    }
+    weight = 1,
+    on_feel = "A smooth wax cylinder.",
+
+    initial_state = "unlit",
+    _state = "unlit",
+    states = {
+        unlit = { casts_light = false },
+        lit   = { casts_light = true, provides_tool = "fire_source" },
+    },
+    transitions = {
+        { from = "unlit", to = "lit", verb = "light", requires_tool = "fire_source" },
+    },
 }
 ```
 
-#### Object States via Mutations
-- **Match:** unlit → lit (30 ticks) → spent
-- **Candle:** unlit → lit (100 ticks) → stub (20 ticks) → spent
-- **Nightstand:** closed → open (reversible, container access gate)
-- **Paper:** blank → paper-with-writing (one-way, text embedded in definition)
+#### How objects change
+- **FSM transition:** the object moves between declared states. A match goes `unlit → lit → spent`; a candle goes `unlit → lit → extinguished` (relightable) or `spent`.
+- **Mutation:** the whole definition is replaced by another (`becomes = "bandage"`). The old object is removed from the registry and the new one takes its place and contents.
 
-**Code Rewrite Model:** When a mutation triggers, the entire object definition is replaced. Old definition removed from registry, new one inserted. No separate state flags.
+#### Composite objects
+- **Single file:** `nightstand.lua` defines both the nightstand and its drawer.
+- **Detachable parts:** a factory function creates the drawer as an independent object when pulled out.
+- **State names** reflect which parts are present: `closed_with_drawer`, `closed_without_drawer`.
+- **Reversibility** is a design choice per part.
 
-#### Composite Objects
-- **Single file:** nightstand.lua contains nightstand + drawer definitions
-- **Detachable parts:** drawer has factory function; can detach to become independent
-- **FSM state names:** `closed_with_drawer`, `closed_without_drawer` (reflect component presence)
-- **Part reversibility:** Design choice per part (drawer reversible, cork irreversible)
-
-#### Object Templates
-**Single-level inheritance** (no deep chains):
-- `sheet.lua` — fabric/cloth family
-- `furniture.lua` — heavy immovable objects
-- `container.lua` — bags, boxes, chests
-- `small-item.lua` — tiny portable items
-
-Instance properties override template properties. Loader uses deep merge.
+#### Templates
+Templates in `src/meta/templates/` (room, furniture, container, small-item, sheet, creature, portal, world) supply defaults. Inheritance is a single level: the object's own properties override the template's by deep merge.
 
 ---
 
 ### Layer 5: Containment System
 
-**5-Layer Validation Chain:**
+Placing an item is validated in layers, after rejecting attempts to put an object inside itself:
 
-1. **Layer 1:** Is target a container? (has `container` field)
-2. **Layer 2:** Does item fit physically? (size tier ≤ max_item_size)
-3. **Layer 3:** Is there room left? (total_weight ≤ weight_capacity)
-4. **Layer 4:** Category accept/reject? (is item in allowed categories?)
-5. **Layer 5:** Weight limit? (item weight + contents < capacity)
+1. **Container identity:** is the target a container, or does it have surfaces?
+2. **Physical size:** is `item.size` within `max_item_size`?
+3. **Capacity:** is there room, by total size (`capacity`) and by total weight (`weight_capacity`)?
+4. **Category:** does the zone's `accept` / `reject` list allow the item's `categories`?
 
-**Multi-Surface Support:**
+A container may expose several surfaces, each with its own limits:
+
 ```lua
-container = {
-    surfaces = {
-        top = { capacity = 3, weight_capacity = 20, max_item_size = 3 },
-        inside = { capacity = 5, weight_capacity = 15, max_item_size = 2, accessible = false }
-    }
+surfaces = {
+    top    = { capacity = 3, weight_capacity = 20, max_item_size = 3 },
+    inside = { capacity = 5, weight_capacity = 15, max_item_size = 2, accessible = false },
 }
 ```
 
-**Key Properties:**
-- `weight` (number) — object's own weight
-- `weight_capacity` (number) — how much stuff can it hold?
-- `size` (1-6) — how large is this object physically?
-- `max_item_size` (1-6) — what's the biggest item that fits through opening?
-- `categories` (table) — what types does this belong to? (e.g., "book", "clothing", "tool")
+See [containment constraints](engine/containment-constraints.md).
 
 ---
 
 ### Layer 6: Player Model
 
-**See:** [player/](player/) directory for complete player system documentation:
-- `player-model.md` — Inventory, hands, worn items, skills structure
-- `player-movement.md` — Movement verbs, exit system, location tracking
-- `player-sensory.md` — Light/dark system, vision blocking, sensory gating
+The player has two hands, worn items and learned skills. See:
 
-Player entity contains hands (2 slots), worn items (body slots), and learned skills. See player/ folder for full details.
+- [player-model.md](player/player-model.md): inventory, hands, worn items, skills
+- [player-movement.md](player/player-movement.md): movement verbs, exits, location
+- [player-sensory.md](player/player-sensory.md): light and dark, vision blocking, senses
 
 ---
 
 ### Layer 7: World State & Time
 
-**Game Clock:**
-- Real-time OS time × 24 = game seconds
-- Always accurate, even between commands
-- 24-hour cycle: 6 AM (dawn) to 6 PM (dusk) to 2 AM (night)
-- Used for light/dark calculations
+**Game clock:**
+- The game starts at 2 AM.
+- One real second is 24 game seconds, so one game day takes one real hour. Sleeping adds to the clock.
+- Daytime runs from 6 AM to 6 PM and drives the light calculation.
 
-**Game State:**
-- Collection of all object definitions (mutable Lua code)
-- Player state (inventory, worn, skills, location)
-- Exit state (locks, open/closed doors)
-- Room visibility (light/dark, what's visible)
-
-**Persistence (Cloud):**
-- Mutated state persists to cloud storage
-- Enables cross-device play
-- Supports analytics on universe evolution
+**Game state** is the set of live objects and rooms plus the player (hands, worn items, skills, injuries, location). Exits that open and lock are portal objects, so their state is object state. State lives in memory for the length of the session.
 
 ---
 
 ### Layer 8: Light & Dark System
 
-**See:** [player/player-sensory.md](player/player-sensory.md) for complete sensory system documentation.
-
-Summary: Objects with `casts_light` emit light. Darkness gates LOOK/EXAMINE verbs. FEEL/SMELL/LISTEN work in darkness. Vision-blocking wearables override light state, creating puzzle elements.
+Objects with `casts_light` emit light, and daylight can enter a room through openings. Darkness blocks LOOK and EXAMINE, while FEEL, SMELL and LISTEN still work. Worn items that block vision override the room's light, which creates puzzle elements. See [player-sensory.md](player/player-sensory.md).
 
 ---
 
 ### Layer 9: Consumables & Temporal Effects
 
-**Event-Driven Ticks:**
-- 1 tick = 1 player command
-- Ticks happen after the commands on a line have run
-- Each object tracks remaining ticks in current state
+**Time advances with input:**
+- One line of input is one tick, run after all the commands on that line.
+- Each tick advances timers by 360 game seconds. Sleeping advances them too.
 
-**Match Lifecycle:**
-1. Unlit (any number of ticks)
-2. Strike on matchbox → mutates to `match-lit`
-3. Lit (30 ticks, warning at 5 ticks)
-4. Auto-transition to `match-spent` (terminal)
-5. Spent (can't be relit)
+**Match:** `unlit` → struck on the matchbox → `lit` for 30 game seconds (in practice, until the end of the tick) → `spent`.
 
-**Candle Lifecycle:**
-1. Unlit (any number of ticks)
-2. Light with fire source → mutates to `candle-lit`
-3. Lit (100 ticks, warning at 10 ticks)
-4. Auto-transition to `candle-stub` (medium burn)
-5. Stub (20 ticks, warning at 5 ticks — urgent)
-6. Auto-transition to `candle-spent` (terminal)
-7. Spent (no light, can't be relit)
+**Candle:** `unlit` → `lit` with a fire source → burns for 7200 game seconds in total → `spent`. Putting it out moves it to `extinguished`, and `remaining_burn` keeps the unburnt time for relighting.
 
-**Terminal States:**
-- Once spent, object cannot transition back to any active state
-- "Spent" means destroyed/unusable for puzzle purposes
-- Prevents infinite resource loops
+**Terminal states:** a spent object cannot return to an active state. This prevents infinite resources and makes light a thing to manage.
 
 ---
 
 ### Layer 10: Game Loop
 
-**Each Turn:**
+**Each turn:**
 
 ```
-1. [Input] Read a line from the player and split it into commands
-2. [Parse] For each command: preprocess to verb + noun
-3. [Plan] Run any prerequisite steps the goal planner returns
+1. [Input]    Read a line and split it into commands
+2. [Parse]    For each command: preprocess to verb + noun
+3. [Plan]     Run any prerequisite steps the goal planner returns
 4. [Dispatch] Call the verb handler; unknown verbs go to phrase matching
-5. [Execute] Verb mutates objects, checks conditions, prints output
-6. [Tick] After all commands, advance timers and state machines
-7. [Check] If ctx.game_over, break loop and prompt "Play again?"
+5. [Execute]  The verb changes objects, checks conditions, prints output
+6. [Tick]     After all commands: state machines, timers, fire, creatures, injuries
+7. [Check]    If context.game_over, end the game
 8. [Repeat]
 ```
 
-**Context Object (passed to all verbs):**
+**Context object (passed to all verbs):**
 ```lua
-ctx = {
-    player = { ... },           -- Current player state
-    registry = { ... },         -- All object definitions
-    current_room = "bedroom",   -- Player location
-    game_over = false,          -- Exit flag
+context = {
+    player       = { ... },   -- player state
+    registry     = { ... },   -- all live objects
+    rooms        = { ... },   -- room id -> room
+    current_room = { ... },   -- the room the player is in
+    game_over    = false,
 }
 ```
 
@@ -518,80 +367,58 @@ The match flame reaches your fingers and dies. You drop the blackened stub.
 ## Integration Points
 
 ### Verb + Object
-- Verbs declare requirements: `requires_tool`, `requires_skill`
-- Objects declare capabilities: `provides_tool`, `provides_skill`
-- Engine matches requirements to capabilities
+- Object transitions declare requirements such as `requires_tool`.
+- Objects declare capabilities with `provides_tool`.
+- The engine matches one to the other.
+- Skills in `player.skills` gate some actions; sewing, for example, must be learned first.
 
 ### Parser + Verb
-- Parser yields a verb and a noun string
-- The loop splits "with Y" and similar phrases off the noun and stores them on the context
-- Verb handlers are called as `handler(context, noun)` and resolve objects themselves
+- The parser yields a verb and a noun string.
+- The loop splits "with Y" and similar phrases off the noun and stores them on the context.
+- Handlers resolve objects themselves.
 
 ### FSM + Mutation
-- FSM state names match file naming: `candle`, `candle-lit`, `candle-spent`
-- Mutation triggers code swap (old definition → new definition)
-- Auto-transitions happen after verb execution
+- A transition changes an object's state within its definition.
+- A mutation swaps in a different definition.
+- Timed transitions fire in the tick, after verb execution.
 
 ### Container + Inventory
-- Player inventory is a container (special: no gravity, tied to player body)
-- Worn items are tracked separately (don't consume hand slots)
-- Hand slots limited (0/1/2 hands required per object)
+- Carried items occupy the two hand slots; containers in hand extend what can be carried.
+- Worn items are tracked separately and do not take a hand.
 
 ### Light + Rendering
-- Room renders based on light state (bright/dark)
-- Sensory descriptions gated by light/dark
-- Wearables can override light state (vision blocking)
-
-### Skills + Verbs
-- Verbs gate on `required_skill`
-- Player learns skills through gameplay
-- Skills unlock tool combinations and new mutations
+- Room descriptions depend on the light level.
+- Sensory descriptions are gated by light.
+- Vision-blocking wearables override light.
 
 ---
 
 ## Design Principles
 
-1. **Code IS State** — No separate flag system. Object definitions are mutable and definitive.
-2. **Capability Matching** — Tools provide capabilities; verbs require them. Extensible beyond specific items.
-3. **5-Layer Containment** — Systematic validation prevents "put desk in elephant" nonsense.
-4. **Event-Driven Time** — Time advances with player commands; matches burn urgently.
-5. **Sensory Over Visual** — Darkness forces FEEL/SMELL/LISTEN; creates puzzle depth.
-6. **Single-File Composites** — All parts of an object live in one file; FSM names reflect states.
-7. **Six-Tier Parser** — Deterministic parsing with no runtime language model; unmatched input gets a visible failure.
-8. **Cloud Persistence** — Universe state lives in cloud; players resume cross-device.
-9. **Player-Per-Universe** — Each player has their own world; opt-in multi-player.
-10. **LLM at Build Time** — Content generated once at build time; procedurally varied per player; no per-interaction tokens.
+1. **Code is state:** object definitions are mutable and authoritative.
+2. **Capability matching:** tools provide capabilities and actions require them, so new tools work without engine changes.
+3. **Layered containment:** systematic validation prevents "put the desk in the sack" nonsense.
+4. **Event-driven time:** timers advance as the player acts, so matches burn urgently.
+5. **Sensory over visual:** darkness forces FEEL, SMELL and LISTEN, which creates puzzle depth.
+6. **Single-file composites:** all parts of an object live in one file, and state names reflect them.
+7. **Six-tier parser:** deterministic parsing with no runtime language model; unmatched input gets a visible failure.
+8. **LLM at build time:** content is generated when the game is built, so play costs no per-interaction tokens.
 
 ---
 
 ## Cross-References
 
-- **Player System:** [player/](player/)
-  - [player-model.md](player/player-model.md) — Inventory, hands, worn items, skills
-  - [player-movement.md](player/player-movement.md) — Movement, exits, location tracking
-  - [player-sensory.md](player/player-sensory.md) — Light/dark, vision blocking, sensory gating
+- **Player system:** [player/](player/README.md)
 - **Parser:** [parser docs](engine/parser/README.md), [command-variation-matrix.md](../design/command-variation-matrix.md)
-- **Object Details:** [fsm-object-lifecycle.md](../design/fsm-object-lifecycle.md), [composite-objects.md](../design/composite-objects.md)
-- **Container Details:** [containment-constraints.md](engine/containment-constraints.md)
-- **Wearable Details:** [wearable-system.md](../design/wearable-system.md)
-- **Verb Reference:** [verb-system.md](../design/verb-system.md)
-- **Tool Patterns:** [tool-objects.md](../design/tool-objects.md)
-- **Skills Design:** [player-skills.md](../design/player-skills.md)
-- **Room Design:** [dynamic-room-descriptions.md](rooms/dynamic-room-descriptions.md), [room-exits.md](rooms/room-exits.md), [spatial-system.md](../design/spatial-system.md)
-- **Terminal UI:** `docs/design/terminal-ui.md` (planned)
-- **Timed Events:** `docs/design/timed-events.md` (planned)
-- **Architecture Decisions:** [architecture-decisions.md](engine/architecture-decisions.md)
-
----
-
-## Future Expansion Points
-
-- **Procedural Variation:** Seeded universe templates for replay differentiation
-- **Multiverse Merging:** Double-opt-in player universe merges (post-MVP)
-- **NPC AI:** Static → Reactive → Proactive (Phase 2+)
-- **Combat System:** Turn-based verb system (Phase 2+)
-- **Magic System:** High-level verbs triggering LLM effects (Phase 3+)
-- **More Verbs:** Start with 31; extensible for custom puzzles
-- **ONNX Runtime:** Real vector embeddings in browser (Phase 2)
-- **App Store:** Capacitor wrapping for iOS/Android (Phase 3+)
-
+- **Objects:** [fsm-object-lifecycle.md](../design/fsm-object-lifecycle.md), [composite-objects.md](../design/composite-objects.md)
+- **Containers:** [containment-constraints.md](engine/containment-constraints.md)
+- **Effects and materials:** [effects-pipeline.md](engine/effects-pipeline.md), [material-properties.md](engine/material-properties.md)
+- **Creatures and combat:** [creature-system.md](engine/creature-system.md), [combat-fsm.md](combat/combat-fsm.md)
+- **Sound:** [sound-system.md](engine/sound-system.md)
+- **Wearables:** [wearable-system.md](../design/wearable-system.md)
+- **Verbs:** [verb-system.md](../design/verb-system.md)
+- **Tools:** [tool-objects.md](../design/tool-objects.md)
+- **Skills:** [player-skills.md](../design/player-skills.md)
+- **Rooms:** [dynamic-room-descriptions.md](rooms/dynamic-room-descriptions.md), [room-exits.md](rooms/room-exits.md), [spatial-system.md](../design/spatial-system.md)
+- **Bug reporting:** [bug-reporting.md](bug-reporting.md)
+- **Architecture decisions:** [architecture-decisions.md](engine/architecture-decisions.md)

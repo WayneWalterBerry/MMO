@@ -69,8 +69,6 @@ If a command needs a tool, or light for reading and writing, the game may perfor
 | Unknown verb (`retrieve the candle`) | Matched against known phrases (`get candle`) |
 | No match | "I'm not sure what you mean. Try 'help'..." |
 
-Verb correction uses spelling only, so an unrelated word can be replaced: `gimme` runs `time`.
-
 ## Other input
 
 - Trailing question marks are ignored.

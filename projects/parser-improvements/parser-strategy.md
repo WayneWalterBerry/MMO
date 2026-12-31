@@ -303,5 +303,5 @@ This is the illusion of intelligence through attention to detail. No buzzwords r
 
 **See Also:**
 - [Prime Directive Roadmap](prime-directive-roadmap.md) — Detailed tiers and implementation plan
-- [README.md](README.md) — Parser architecture overview
-- [Design Requirements](../../../design/00-design-requirements.md) — REQ-PRIME background
+- [README.md](../../docs/architecture/engine/parser/README.md) — Parser architecture overview
+- [Design Requirements](../../docs/design/00-design-requirements.md) — REQ-PRIME background

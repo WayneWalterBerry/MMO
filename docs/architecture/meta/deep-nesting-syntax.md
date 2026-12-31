@@ -1,10 +1,6 @@
 # Deep Nesting Architecture & Syntax Reference
 
-**Version:** 1.0  
-**Date:** 2026-03-26  
-**Author:** Bart (Architecture Lead)  
-**Status:** Active — Core Architectural Document  
-**Gold standard:** `src/meta/rooms/start-room.lua`
+**Gold standard:** `src/meta/worlds/manor/rooms/start-room.lua`
 
 ---
 
@@ -53,7 +49,7 @@ These are not arbitrary metadata tags. They encode **how a player would describe
 
 > "If you can't see it in the `.lua`, it doesn't exist in the room."
 
-Every object in the room is declared in the `instances` tree. There is no hidden spawning, no lazy loading, no database lookup. When the engine loads a room, it walks the nesting tree and that tree is the complete, authoritative state of the room.
+Every object the room starts with is declared in the `instances` tree. When the engine loads a room, it walks the nesting tree, and that tree is the room's complete initial state. Objects created during play (creature drops, detached parts) come from the objects that declare them.
 
 ### Self-Documenting Rooms
 
@@ -76,10 +72,10 @@ Four relationship keys encode the spatial topology of a room. Each key appears o
 
 | Key | Meaning | Example | Default Visibility |
 |-----|---------|---------|-------------------|
-| `on_top` | Sitting on a surface | candle on nightstand | ✅ Visible immediately |
-| `contents` | Inside a container | matchbox in drawer | ❌ Hidden until opened |
-| `nested` | Physical slot/component | drawer in nightstand | ✅ Visible as part of parent |
-| `underneath` | Hidden below something | brass key under rug | ❌ Hidden until parent moved |
+| `on_top` | Sitting on a surface | candle on nightstand | Visible immediately |
+| `contents` | Inside a container | matchbox in drawer | Hidden while the container is closed |
+| `nested` | Physical slot/component | drawer in nightstand | Visible as part of parent |
+| `underneath` | Below something | brass key under rug | Hidden while the `underneath` surface is inaccessible |
 
 ---
 
@@ -101,16 +97,14 @@ Four relationship keys encode the spatial topology of a room. Each key appears o
 **How the engine interprets it:**
 - At load time, child objects are registered and their location is set to the parent
 - Parent's `surfaces.top.contents` is populated with child IDs
-- Children appear in room descriptions (via parent's `on_look` or `room_presence`)
+- Children are listed when the parent is examined (via the parent's `on_look`)
 
 **Player actions:**
-- `LOOK` → sees items on the surface
+- `LOOK nightstand` → sees items on the surface
 - `TAKE candle holder` → removes from parent's surface
 - `PUT X ON nightstand` → adds to parent's `surfaces.top` (if capacity allows)
 
-**When parent is moved/removed:**
-- Items on top come with the parent OR fall to the room floor (design choice per object)
-- If parent is picked up (portable furniture), surface items transfer to parent's inventory or spill
+**When parent is moved:** Items stay in the parent's surface, so they travel with it.
 
 **Capacity enforcement:** The parent's `surfaces.top.capacity` and `max_item_size` constrain what can be placed. The engine rejects `PUT` if the surface is full or the item is too large.
 
@@ -118,7 +112,7 @@ Four relationship keys encode the spatial topology of a room. Each key appears o
 
 ### 2.2 `contents` — Container Contents
 
-**When to use:** An object is inside a container. The container must have `container = true` in its template. Contents are hidden until the container is opened.
+**When to use:** An object is inside another object. Contents are hidden while the container is closed.
 
 **Physical analogy:** You open a drawer and find a matchbox inside. You open the matchbox and find matches.
 
@@ -136,9 +130,9 @@ Four relationship keys encode the spatial topology of a room. Each key appears o
 ```
 
 **How the engine interprets it:**
-- At load time, child objects are registered with location set to the parent container
-- Parent's `contents` array is populated with child IDs
-- Children are NOT visible until the parent container is opened (`accessible = true`)
+- At load time, child objects are registered with location set to the parent
+- Child IDs go into the parent's `inside` surface if it has one, otherwise its `contents` array
+- Children are not visible while the parent is closed (`accessible = false`)
 - Containers track open/closed state via FSM — `accessible` flips on state transition
 
 **Player actions:**
@@ -146,15 +140,13 @@ Four relationship keys encode the spatial topology of a room. Each key appears o
 - `LOOK IN drawer` → lists contents (only if open)
 - `TAKE matchbox FROM drawer` → removes from parent contents
 - `PUT X IN drawer` → adds to parent contents (if capacity allows and accessible)
-- `SEARCH drawer` → engine traverses contents (respects accessibility)
+- `SEARCH drawer` → engine traverses contents
 
-**When parent is moved/removed:**
-- Contents travel with the container (the matchbox goes wherever the drawer goes)
-- `carries_contents = true` on the template confirms this behavior
+**When parent is moved:** Contents travel with the container (the matchbox goes wherever the drawer goes).
 
-**Nesting depth:** Contents can nest arbitrarily deep. Drawer → matchbox → matches is three levels. The engine recurses through the tree.
+**Nesting depth:** Contents nest: drawer → matchbox → matches is three levels.
 
-**Key constraint:** Only objects whose template has `container = true` may have a `contents` key in the room file. The engine rejects `PUT X IN Y` if Y is not a container.
+**Key constraint:** `PUT X IN Y` works only when Y is a container or has an `inside` surface.
 
 ---
 
@@ -177,67 +169,53 @@ Four relationship keys encode the spatial topology of a room. Each key appears o
 ```
 
 **How the engine interprets it:**
-- At load time, the nested child is registered as a first-class object with its own GUID
-- The child is visible as part of the parent (referenced in parent's `room_presence` and `on_look`)
-- The parent's `parts` table (in the template) defines the slot and detach/reattach mechanics
+- At load time, the nested child is registered as a first-class object
+- It is placed in the parent's `inside` surface if the parent has one, otherwise in the parent's `contents`
+- The parent's `parts` table defines the slot and detach/reattach mechanics
 
 **Player actions:**
 - `LOOK nightstand` → description mentions the drawer
-- `OPEN drawer` → interacts with the nested object directly
-- `PULL drawer` / `REMOVE drawer` → **detaches** the child (becomes independent portable object)
-- `PUT drawer IN nightstand` → **reattaches** the child to the parent's slot
+- `OPEN drawer` → opens the drawer
+- `PULL drawer` / `REMOVE drawer` → **detaches** the part (becomes an independent portable object)
+- `PUT drawer IN nightstand` → **reattaches** the part to the parent's slot
 
 **Detach/reattach mechanics (composite parts):**
-1. Nested object starts attached → parent FSM state reflects "with_drawer"
-2. Player detaches → parent transitions to "without_drawer" state, child becomes room-level object
-3. Child retains its own contents (matchbox stays in the detached drawer)
-4. Player reattaches → parent transitions back, child returns to slot
+1. Part starts attached → parent FSM state reflects "with_drawer"
+2. Player detaches → parent transitions to "without_drawer" state, and the part's `factory` produces a room-level object
+3. A part with `carries_contents` takes the contents of the slot with it
+4. Player reattaches → parent transitions back
 
-**When parent is moved/removed:**
-- Nested components travel with the parent (they are physically part of it)
-- If the child is detached first, it becomes independent and is NOT affected by parent movement
+**When parent is moved:** Nested components travel with it (they are physically part of it). A detached part is independent.
 
-**Key distinction from `contents`:** A drawer is NOT "inside" the nightstand. It occupies a **slot**. You don't "put the drawer in the nightstand" — you "slide the drawer into its slot." The semantic difference matters for player commands: `PUT X IN nightstand` fails (not a container), but `REATTACH drawer` succeeds (composite slot).
+**Key distinction from `contents`:** A drawer is NOT "inside" the nightstand. It occupies a **slot**. You don't "put the drawer in the nightstand" — you "slide the drawer into its slot."
 
 ---
 
-### 2.4 `underneath` — Hidden Below
+### 2.4 `underneath` — Below
 
-**When to use:** An object is concealed beneath another object. The hidden object is NOT visible until the parent is moved, lifted, or flipped.
+**When to use:** An object is beneath another object. When the parent's `underneath` surface declares `accessible = false`, the object is concealed until the parent is moved.
 
-**Physical analogy:** A brass key hidden under a rug. A trap door beneath a rug, invisible until the rug is pulled aside.
+**Physical analogy:** A brass key hidden under a rug, out of sight until the rug is pulled aside.
 
 ```lua
 { id = "rug", type = "Rug", type_id = "7275e1d9-...",
     underneath = {
         { id = "brass-key", type = "Brass Key", type_id = "4586b2cd-..." },
-        { id = "trap-door", type = "Trap Door", type_id = "a3f8c7d1-...", hidden = true },
     },
 },
 ```
 
 **How the engine interprets it:**
-- At load time, children are registered but marked hidden (`hidden = true`)
-- Parent's `surfaces.underneath` or `covering` array tracks hidden objects
-- Children do NOT appear in room descriptions, search results, or sensory output
-- When parent is moved: children are revealed (`hidden` set to `false`)
+- At load time, children are registered and listed in the parent's `surfaces.underneath.contents`
+- An inaccessible `underneath` surface keeps them out of reach and out of descriptions
+- When a parent that declares `covering` is moved, the surface becomes accessible and the items drop to the room floor
 
 **Player actions:**
-- `LOOK` → does NOT reveal underneath items
-- `MOVE rug` / `LIFT rug` → triggers parent's `move_message`, reveals children
+- `MOVE rug` → prints the parent's `move_message`, reveals children
 - Once revealed, children become normal room-level objects
-- `SEARCH` → does NOT find underneath items (they are hidden, not just inaccessible)
+- `SEARCH` → does not open the `underneath` of an object that covers something
 
-**The `hidden = true` flag on children:**
-- Items in `underneath` are hidden by default — the `underneath` key implies concealment
-- Adding `hidden = true` explicitly on a child provides **extra** concealment: even after the parent moves, the object may require additional discovery (e.g., a trap door that looks like floor)
-
-**When parent is moved/removed:**
-- Moving the parent reveals underneath items (the whole point)
-- The parent's template declares `movable = true`, `covering = {"trap-door"}`, and includes `move_message` for the reveal narrative
-- Revealed items become independent room-level objects
-
-**Relationship to `covering`:** The parent template's `covering` array lists IDs of objects it conceals. When the engine processes `MOVE rug`, it checks `rug.covering`, finds `"trap-door"`, and triggers the trap door's reveal transition (FSM: `hidden` → `revealed`).
+**Relationship to `covering`:** The parent's `covering` array lists IDs of other objects it conceals (such as a trap door). When the engine processes `MOVE rug`, it reveals each of them too.
 
 ---
 
@@ -255,7 +233,7 @@ Is this object INSIDE the parent (in a cavity/container)?
 Is this object a COMPONENT of the parent (occupies a designed slot)?
   → nested
 
-Is this object HIDDEN BENEATH the parent (concealed until parent moves)?
+Is this object BENEATH the parent?
   → underneath
 
 Is this object just in the room (not related to any other object)?
@@ -270,7 +248,7 @@ The room file describes **where** objects are. The object template describes **w
 
 ### 3.1 Containers
 
-**Examples:** drawer, barrel, crate, wardrobe, sack, chest, matchbox, candle holder
+**Examples:** drawer, barrel, crate, wardrobe, sack, chest, matchbox
 
 **Template characteristics:**
 ```lua
@@ -342,8 +320,7 @@ return {
 - Have `surfaces.top` ONLY (if they have a flat surface)
 - Do **NOT** have `surfaces.inside` — they are SOLID
 - Player can `PUT X ON Y` → adds to `surfaces.top`
-- Player can **NOT** `PUT X IN Y` → engine rejects (no container capability)
-- The engine checks `container == true` before allowing `PUT X IN Y`; furniture fails this check
+- Player can **NOT** `PUT X IN Y` → there is no inside surface, so the engine rejects it
 
 **Bed example (furniture with top surface and underneath):**
 ```lua
@@ -354,7 +331,7 @@ surfaces = {
 },
 ```
 ```lua
--- Room file: bed with items on top and hidden underneath
+-- Room file: bed with items on top and underneath
 { id = "bed", type = "Four-Poster Bed", type_id = "b8e37cb6-...",
     on_top = {
         { id = "pillow", type = "Pillow", type_id = "f973058d-..." },
@@ -400,6 +377,7 @@ return {
             reversible = true,         -- can be put back
             carries_contents = true,   -- contents travel with drawer
             requires_state_match = "open_with_drawer",  -- must be open first
+            factory = function(parent) return { ... } end,  -- builds the detached object
         },
     },
 }
@@ -437,26 +415,24 @@ return {
 **Key rules for composite objects:**
 
 1. **Parent has NO inside surface.** The nightstand is solid wood. Storage comes from the drawer.
-2. **Child is a first-class object** with its own GUID in `src/meta/objects/`. It is not just a surface — it is a real object with FSM states, sensory text, and its own template.
-3. **Child nests via `nested` key** in the room file. This indicates a physical slot, not containment.
-4. **Child can be detached** (player pulls the drawer out → it becomes an independent portable container).
-5. **When detached:** parent FSM transitions to `without_drawer` state; child appears as room-level object.
-6. **When reattached:** parent FSM transitions back; child returns to its slot.
-7. **Contents travel with the child.** When the drawer is detached, the matchbox (and its matches) come along.
+2. **Child is a first-class object** with its own GUID among the world's objects. It is not just a surface — it is a real object with FSM states, sensory text, and its own template.
+3. **Child nests via `nested` key** in the room file. This indicates a physical slot.
+4. **Child can be detached** when the parent declares it as a detachable part: the part's `factory` builds the independent, portable object.
+5. **When detached:** parent FSM transitions to a `without_drawer` state; the new object appears as a room-level object.
+6. **When reattached:** parent FSM transitions back; the part returns to its slot.
+7. **Contents travel with the part** when it declares `carries_contents`.
 
 **Detach flow:**
 ```
 OPEN nightstand     → nightstand FSM: closed_with_drawer → open_with_drawer
 PULL drawer         → nightstand FSM: open_with_drawer → open_without_drawer
                     → drawer becomes independent room object
-                    → drawer retains its contents (matchbox, etc.)
 ```
 
 **Reattach flow:**
 ```
 PUT drawer IN nightstand  → nightstand FSM: *_without_drawer → *_with_drawer
-                          → drawer returns to nested slot
-                          → drawer retains its contents
+                          → drawer returns to its slot
 ```
 
 ---
@@ -470,7 +446,7 @@ PUT drawer IN nightstand  → nightstand FSM: *_without_drawer → *_with_drawer
 return {
     movable = true,
     moved = false,
-    covering = {"trap-door"},      -- IDs of objects this hides
+    covering = {"bedroom-cellar-trapdoor-down"},  -- IDs of objects this hides
     surfaces = {
         underneath = { capacity = 3, max_item_size = 2, contents = {}, accessible = false },
     },
@@ -484,17 +460,17 @@ return {
 { id = "rug", type = "Rug", type_id = "7275e1d9-...",
     underneath = {
         { id = "brass-key", type = "Brass Key", type_id = "4586b2cd-..." },
-        { id = "trap-door", type = "Trap Door", type_id = "a3f8c7d1-...", hidden = true },
     },
 },
 ```
 
+Objects listed in `covering` do not have to be nested under the cover: the list refers to them by instance ID. The covered object declares a `hidden` state.
+
 **Reveal mechanics:**
-1. `MOVE rug` → engine checks `rug.movable`, fires `move_message`
-2. Engine reads `rug.covering` → finds `"trap-door"` → triggers trap door reveal (FSM: `hidden` → `revealed`)
-3. Engine reads `rug.surfaces.underneath.contents` → reveals brass key
-4. Both objects become visible room-level items
-5. Rug transitions to moved state (`moved = true`, description updates)
+1. `MOVE rug` → engine checks `rug.movable` and prints `move_message`
+2. Engine makes `rug.surfaces.underneath` accessible and drops its contents to the floor
+3. Engine reads `rug.covering` and transitions each covered object out of `hidden`
+4. Rug switches to its moved descriptions (`moved = true`)
 
 ---
 
@@ -537,7 +513,7 @@ return {
 
 ---
 
-### 4.2 Room with Containers and Hidden Items
+### 4.2 Room with Nested Containers
 
 A room with a chest containing items and a wardrobe with nested containers.
 
@@ -617,31 +593,30 @@ This is the power of deep nesting: the structure IS the physical layout.
 
 ---
 
-### 4.4 Room with Underneath Hiding (Rug + Trap Door)
+### 4.4 Room with a Covering Object (Rug + Trap Door)
 
 ```lua
 instances = {
     { id = "rug", type = "Rug", type_id = "7275e1d9-...",
         underneath = {
             { id = "brass-key", type = "Brass Key", type_id = "4586b2cd-..." },
-            { id = "trap-door", type = "Trap Door", type_id = "a3f8c7d1-...", hidden = true },
         },
     },
+    -- The trap door is a portal at room level; rug.lua lists it in `covering`
+    { id = "bedroom-cellar-trapdoor-down", type_id = "{1b6fc3b4-...}" },
 },
 ```
 
 **Player interaction sequence:**
-1. `LOOK` → "A threadbare rug covers the cold stone floor..." (no mention of key or trap door)
-2. `FEEL rug` → "One corner feels slightly raised." (hint!)
-3. `MOVE rug` → "You grab the edge and pull it aside..." → brass key revealed, trap door revealed
-4. `LOOK` → now shows brass key on the floor and the trap door
-5. `OPEN trap door` → access to cellar below
+1. `PUSH bed` → the bed rests on the rug, so it must move first
+2. `MOVE rug` → the rug's move message prints → brass key and trap door revealed
+3. `OPEN trap door` → access to cellar below
 
 ---
 
 ### 4.5 The Complete Gold Standard — start-room.lua
 
-The bedroom from `src/meta/rooms/start-room.lua` demonstrates every relationship:
+The bedroom from `src/meta/worlds/manor/rooms/start-room.lua` demonstrates every relationship:
 
 ```lua
 instances = {
@@ -649,14 +624,14 @@ instances = {
     { id = "bed", type = "Four-Poster Bed", type_id = "b8e37cb6-...",
         on_top = {                                      -- ← SURFACE
             { id = "pillow", type = "Pillow", type_id = "f973058d-...",
-                contents = {                            -- ← CONTAINER (pillow has a pocket)
+                contents = {                            -- ← CONTAINER (pillow has an inside)
                     { id = "pin", type = "Pin", type_id = "f5cd5850-..." },
                 },
             },
             { id = "bed-sheets", type = "Bed Sheets", type_id = "6bb22862-..." },
             { id = "blanket", type = "Blanket", type_id = "7eb14362-..." },
         },
-        underneath = {                                  -- ← HIDDEN
+        underneath = {                                  -- ← UNDERNEATH
             { id = "knife", type = "Knife", type_id = "b0c650c6-..." },
         },
     },
@@ -678,25 +653,25 @@ instances = {
 
     -- === Rug (covering object) ===
     { id = "rug", type = "Rug", type_id = "7275e1d9-...",
-        underneath = { ... },                           -- ← HIDDEN
+        underneath = { ... },                           -- ← UNDERNEATH
     },
 
     -- === Standalone room objects (no nesting) ===
     { id = "window", type = "Window", type_id = "4ecd1058-..." },
     { id = "curtains", type = "Curtains", type_id = "cc981807-..." },
     { id = "chamber-pot", type = "Chamber Pot", type_id = "9a9ff109-..." },
-    { id = "bedroom-door", type = "Bedroom Door", type_id = "e4a7f3b2-..." },
+    { id = "bedroom-hallway-door-north", type_id = "{25852832-...}" },
 },
 ```
 
 ---
 
-### 4.6 ❌ WRONG Patterns — With Explanations
+### 4.6 Wrong Patterns — With Explanations
 
-#### Wrong: Flat location strings (removed pattern)
+#### Wrong: Flat location strings
 
 ```lua
--- ❌ WRONG — old flat-list pattern
+-- WRONG — flat list with location strings
 instances = {
     { id = "nightstand", type_id = "{guid}", location = "room" },
     { id = "candle",     type_id = "{guid}", location = "nightstand.top" },
@@ -706,12 +681,12 @@ instances = {
 }
 ```
 
-**Why wrong:** Flat list with string locations destroys readability. You cannot see the spatial tree. You must mentally reconstruct nesting from location strings. Error-prone: a typo in `location = "nighstand"` silently breaks containment.
+**Why wrong:** Flat list with string locations destroys readability. You cannot see the spatial tree. You must mentally reconstruct nesting from location strings. Error-prone: a typo in `location = "nighstand"` breaks containment.
 
 #### Wrong: `contents` on solid furniture
 
 ```lua
--- ❌ WRONG — nightstand is solid furniture, NOT a container
+-- WRONG — nightstand is solid furniture, NOT a container
 { id = "nightstand", type = "Nightstand", type_id = "{guid}",
     contents = {
         { id = "matchbox", type = "Matchbox", type_id = "{guid}" },
@@ -724,7 +699,7 @@ instances = {
 #### Wrong: `surfaces.inside` on solid furniture template
 
 ```lua
--- ❌ WRONG — nightstand template should NOT have inside surface
+-- WRONG — nightstand template should NOT have inside surface
 return {
     id = "nightstand",
     surfaces = {
@@ -739,7 +714,7 @@ return {
 #### Wrong: Nested component with `surface` mapping
 
 ```lua
--- ❌ WRONG — the drawer should NOT be mapped to a parent surface
+-- WRONG — the drawer should NOT be mapped to a parent surface
 { id = "nightstand", type = "Nightstand", type_id = "{guid}",
     nested = {
         { id = "drawer", type = "Drawer", type_id = "{guid}",
@@ -754,7 +729,7 @@ return {
 #### Wrong: Top-level items that should be nested
 
 ```lua
--- ❌ WRONG — candle should be on/in the candle holder, not free-floating
+-- WRONG — candle should be on/in the candle holder, not free-floating
 instances = {
     { id = "nightstand", type = "Nightstand", type_id = "{guid}" },
     { id = "candle-holder", type = "Candle Holder", type_id = "{guid}" },
@@ -768,18 +743,18 @@ instances = {
 
 ## 5. Anti-Patterns
 
-A quick-reference checklist of what NOT to do:
+What not to do:
 
 | # | Anti-Pattern | Why It's Wrong | Correct Pattern |
 |---|---|---|---|
-| 1 | ❌ `location = "room"` flat strings | Destroys spatial tree readability | Deep nesting with relationship keys |
-| 2 | ❌ `location = "nightstand.inside"` dot notation | Cross-references instead of inline nesting | Inline `contents` / `on_top` / `nested` / `underneath` |
-| 3 | ❌ `surfaces.inside` on solid furniture | Nightstand/bed/altar are solid — not containers | Use `surfaces.top` only; storage via `nested` components |
-| 4 | ❌ `surface = "inside"` on nested parts | Nested parts are slot-based, not surface-mapped | `nested` key is sufficient; child is a first-class object |
-| 5 | ❌ `contents` on non-containers | Objects without `container = true` cannot hold items | Only use `contents` for objects with `container = true` |
-| 6 | ❌ Flat instance lists | Cannot see spatial relationships; location strings are fragile | Deep nesting; structure IS the layout |
-| 7 | ❌ Mixing nesting keys on same children | A child has ONE relationship to its parent | Each child exists under exactly one key |
-| 8 | ❌ Omitting `type_id` on instances | Engine cannot resolve the base class | Every instance MUST have `type_id` (GUID of the template) |
+| 1 | `location = "room"` flat strings | Destroys spatial tree readability | Deep nesting with relationship keys |
+| 2 | `location = "nightstand.inside"` dot notation | Cross-references instead of inline nesting | Inline `contents` / `on_top` / `nested` / `underneath` |
+| 3 | `surfaces.inside` on solid furniture | Nightstand/bed/altar are solid — not containers | Use `surfaces.top` only; storage via `nested` components |
+| 4 | `surface = "inside"` on nested parts | Nested parts are slot-based, not surface-mapped | `nested` key is sufficient; child is a first-class object |
+| 5 | `contents` on solid furniture | The player cannot put things back into it | Nest a container and give *it* the `contents` |
+| 6 | Flat instance lists | Cannot see spatial relationships; location strings are fragile | Deep nesting; structure IS the layout |
+| 7 | Listing one child under two nesting keys | A child has ONE relationship to its parent | Each child exists under exactly one key |
+| 8 | Omitting `type_id` on instances | Engine cannot resolve the base class | Every instance MUST have `type_id` (GUID of the base object) |
 
 ---
 
@@ -791,20 +766,22 @@ When the engine loads a room `.lua` file, it processes the `instances` tree:
 
 ```
 1. Parse room file                → get instances array
-2. Walk the instance tree         → depth-first traversal of all nesting keys
+2. Flatten the instance tree      → depth-first walk; each instance gets a location
+                                    ("room", "parent.surface", or "parent")
 3. For each instance:
-   a. Resolve base class          → look up type_id GUID, deep-merge with template
+   a. Resolve base class          → look up type_id GUID (template already merged)
    b. Apply instance overrides    → sparse overrides win over base class defaults
    c. Register in object registry → indexed by instance id
-   d. Set location                → parent id (or "room" for top-level)
 4. Build containment:
    - on_top children     → parent.surfaces.top.contents
-   - contents children   → parent.contents (container)
-   - nested children     → parent.parts (composite slots)
-   - underneath children → parent.surfaces.underneath.contents + hidden flags
-5. Build room.contents            → IDs of all top-level instances
-6. Ready for gameplay
+   - underneath children → parent.surfaces.underneath.contents
+   - contents / nested   → parent.surfaces.inside.contents if the parent has an
+                           inside surface, otherwise parent.contents
+   - top-level instances → room.contents
+5. Ready for gameplay
 ```
+
+The flattening step lives in `loader.flatten_instances()` (`src/engine/loader/init.lua`); containment is built in `src/main.lua`.
 
 ### 6.2 How "PUT X IN/ON Y" Resolves
 
@@ -814,69 +791,61 @@ When a player issues a placement command, the engine resolves it against the tar
 "PUT candle ON nightstand"
   1. Find target: nightstand
   2. Check: does nightstand have surfaces.top?
-     → YES → check capacity, check item size
+     → YES → containment check (size, capacity, weight, categories)
      → Add candle to surfaces.top.contents
-     → Set candle.location = "nightstand"
 
 "PUT matchbox IN drawer"
   1. Find target: drawer
   2. Check: is drawer a container (container == true)?
-     → YES → check accessible (is it open?), check capacity
+     → YES → containment check (accessible, size, capacity)
      → Add matchbox to drawer.contents
      → Set matchbox.location = "drawer"
 
 "PUT matchbox IN nightstand"
   1. Find target: nightstand
-  2. Check: is nightstand a container?
-     → NO (container == false, no surfaces.inside)
-     → REJECT: "You can't put things inside the nightstand."
+  2. Check: it has surfaces, but no inside surface
+     → REJECT: "You can't put anything inside a small nightstand."
 ```
 
 ### 6.3 How Search Traverses the Nesting Tree
 
-The `SEARCH` command recursively walks the containment tree, respecting visibility and accessibility:
+The `SEARCH` command walks the containment tree, respecting visibility and accessibility:
 
 ```
 SEARCH room
   → For each object in room.contents:
       Is it hidden? → SKIP
-      Is it a container AND accessible? → recurse into contents
-      Has surfaces? → check each surface's contents (if accessible)
-      Has nested parts? → include visible parts
-      Has underneath? → SKIP (hidden until parent moved)
+      Has surfaces? → check each surface's contents
+      Has other contents (e.g., a nested drawer)? → visit them
+      Is it a closed, unlocked container? → peek inside
 
-SEARCH drawer (when open)
+SEARCH drawer
   → For each object in drawer.contents:
       List the object
-      If it's a container AND accessible → recurse deeper
+      If it's a container that can be opened → peek inside
 ```
 
 **Key rules:**
-- `hidden = true` objects are invisible to search
-- `accessible = false` containers block search (must open first)
-- `underneath` items are never found by search (must MOVE parent)
-- Nested parts ARE visible to search (they are physical components, not hidden)
+- `hidden` objects are invisible to search
+- Locked containers report that they are locked
+- An inaccessible surface on a non-container that declares `covering` (the rug's `underneath`) stays blocked until the object is moved
+- Peeking does not change a container's open/closed state
 
 ### 6.4 How "MOVE rug" Reveals Underneath Items
 
 ```
 "MOVE rug"
   1. Find target: rug
-  2. Check: rug.movable == true
-  3. Execute: set rug.moved = true
-  4. Fire: rug.move_message → "You grab the edge and pull it aside..."
-  5. Check: rug.covering → ["trap-door"]
-     → For each covered ID:
-         Find object → trap-door
-         Trigger reveal → FSM transition: hidden → revealed
-         Set trap-door.hidden = false
-         Fire: trap-door.discovery_message
-  6. Check: rug.surfaces.underneath
-     → For each item in underneath.contents:
-         Set item.hidden = false
-         Move item to room-level (item.location = "room")
-         Fire: reveal message
-  7. Update rug: description, room_presence change to moved variants
+  2. Check: rug is movable, and nothing is resting_on it
+  3. Execute: set rug.moved = true, print rug.move_message
+  4. Check: rug.surfaces.underneath
+     → Mark it accessible
+     → Drop each item to the room floor
+  5. Check: rug.covering → {"bedroom-cellar-trapdoor-down"}
+     → For each covered object:
+         Transition it out of its "hidden" state
+         Print its discovery_message
+  6. Update rug: description and room_presence change to moved variants
 ```
 
 ---
@@ -935,20 +904,13 @@ return {
 
         -- Standalone objects
         { id = "torch-sconce", type = "Torch Sconce", type_id = "{guid}" },
+
+        -- Portal (door, window, stairway) referenced by an exit
+        { id = "room-otherroom-door", type_id = "{guid}" },
     },
 
     exits = {
-        north = {
-            target = "other-room",
-            type = "door",
-            passage_id = "room-otherroom-door",
-            name = "a wooden door",
-            keywords = {"door", "north door"},
-            description = "A simple wooden door.",
-            open = false,
-            locked = false,
-            mutations = {},
-        },
+        north = { portal = "room-otherroom-door" },
     },
 
     on_enter = function(self)
@@ -972,7 +934,7 @@ return {
     },
 },
 
--- Instance with contents (parent MUST have container = true in template)
+-- Instance with contents
 { id = "container-id", type = "Container Name", type_id = "uuid-v4-guid",
     contents = {
         { id = "item-id", type = "Item Name", type_id = "uuid-v4-guid" },
@@ -988,12 +950,16 @@ return {
     },
 },
 
--- Instance with hidden items underneath
+-- Instance with items underneath
 { id = "cover-id", type = "Cover Name", type_id = "uuid-v4-guid",
     underneath = {
         { id = "hidden-id", type = "Hidden Name", type_id = "uuid-v4-guid" },
-        { id = "extra-hidden-id", type = "Name", type_id = "uuid-v4-guid", hidden = true },
     },
+},
+
+-- Instance with property overrides
+{ id = "object-id", type = "Human Name", type_id = "uuid-v4-guid",
+    overrides = { description = "A cracked bottle with a faded label." },
 },
 ```
 
@@ -1005,8 +971,4 @@ return {
 - **Spatial Relationships:** [`spatial-relationships.md`](spatial-relationships.md) — Engine architecture for spatial visibility
 - **Instance Model:** [`instance-model.md`](instance-model.md) — Base class vs instance resolution
 - **Design Directives:** [`../../design/design-directives.md`](../../design/design-directives.md) — Room Nesting Architecture section
-- **Gold Standard Room:** `src/meta/rooms/start-room.lua` — The definitive example
-
----
-
-*This document is the definitive reference for room nesting syntax. If a room file contradicts this document, the room file is wrong.*
+- **Gold Standard Room:** `src/meta/worlds/manor/rooms/start-room.lua` — The definitive example

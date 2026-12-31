@@ -1,8 +1,6 @@
 # Creature Architecture — Complete Reference
 
-**Last updated:** 2026-08-17  
-**Audience:** Engine developers modifying `src/engine/creatures/` or `src/meta/creatures/`  
-**Owner:** Bart (Architecture Lead)
+**Audience:** Engine developers modifying `src/engine/creatures/` or `src/meta/worlds/{world}/creatures/`
 
 ---
 
@@ -17,7 +15,7 @@ This document covers the full engine lifecycle: how creature `.lua` files are st
 | Path | Role |
 |------|------|
 | `src/meta/templates/creature.lua` | Base template — defaults for all creatures |
-| `src/meta/creatures/*.lua` | Creature definitions (rat, wolf, spider, cat, bat) |
+| `src/meta/worlds/manor/creatures/*.lua` | Creature definitions (rat, wolf, spider, cat, bat) |
 | `src/engine/creatures/init.lua` | Master tick, public API, module wiring |
 | `src/engine/creatures/actions.lua` | Utility scoring + action execution |
 | `src/engine/creatures/stimulus.lua` | Stimulus queue: emit, process, clear |
@@ -48,7 +46,7 @@ The creature template (`src/meta/templates/creature.lua`) defines the base shape
 | `states` | table | 4 base states | FSM state definitions |
 | `behavior` | table | `{default="idle", ...}` | Behavior metadata for action scoring |
 | `health` / `max_health` | number | `10` | Mortality tracking |
-| `size` | string | `"small"` | Containment constraint / exit filtering |
+| `size` | string | `"small"` | Containment constraint, combat initiative |
 | `weight` | number | `1.0` | Containment weight |
 | `material` | string | `"flesh"` | Physical material type |
 
@@ -60,7 +58,7 @@ The creature template (`src/meta/templates/creature.lua`) defines the base shape
 | `reactions` | table | `{}` | Stimulus → response mapping |
 | `movement` | table | `{speed=1, ...}` | Locomotion rules |
 | `awareness` | table | `{sight_range=1, ...}` | Perception ranges |
-| `combat` | table | nil | Natural weapons, armor, combat behavior |
+| `combat` | table | nil | Natural weapons and combat behavior |
 | `body_tree` | table | nil | Anatomical zone targeting |
 | `death_state` | table | nil | In-place reshape on death (D-14) |
 | `loot_table` | table | nil | Probabilistic drops on death |
@@ -87,27 +85,29 @@ alive = true,
 
 ## 2. Loading and Discovery
 
-Creature files live in `src/meta/creatures/` (e.g., `rat.lua`, `wolf.lua`). The engine loads them through the **same sandboxed loader** used for all objects — there is no creature-specific loader code.
+Creature files live in `src/meta/worlds/{world}/creatures/` (e.g., `rat.lua`, `wolf.lua`). The engine loads them through the **same sandboxed loader** used for all objects — there is no creature-specific loader code.
 
 ### Loading Pipeline
 
 ```
 creature.lua source → loadstring() with sandbox env → pcall(chunk) → returned table
                                                           │
-                                              deep_merge(creature_template, instance)
+                                              deep_merge(creature_template, definition)
                                                           │
-                                                   resolved object
+                                                     base class
+                                                          │
+                                              resolve_instance (room placement)
                                                           │
                                               registry:register(id, object)
 ```
 
-1. **Sandbox execution:** `loader.load_source()` compiles and executes the `.lua` file in a restricted environment. Only `math`, `string`, `table`, `ipairs`, `pairs`, `type`, `tonumber`, `tostring`, `pcall`, `error` are available. No `os`, `io`, `require`, or `debug`.
+1. **Sandbox execution:** `loader.load_source()` compiles and executes the `.lua` file in a restricted environment. Only `math`, `string`, `table`, `ipairs`, `pairs`, `next`, `select`, `type`, `tonumber`, `tostring`, `unpack`, `pcall`, `error` are available. No `os`, `io`, `require`, or `debug`.
 
-2. **Template resolution:** The engine finds `template = "creature"` and loads `src/meta/templates/creature.lua`. `deep_merge(template, instance)` copies all template defaults, then overlays the creature's fields. Instance always wins for any key it defines. For nested tables, the merge is recursive.
+2. **Template resolution:** The engine finds `template = "creature"` and loads `src/meta/templates/creature.lua`. `deep_merge(template, definition)` copies all template defaults, then overlays the creature's fields. The definition wins for any key it defines. For nested tables, the merge is recursive.
 
 3. **Instance placement:** Room `.lua` files reference creatures by `type_id` (GUID) in their `instances` array. `loader.resolve_instance()` looks up the base class, deep-merges any room-level overrides, assigns the instance-specific `id`, and clears the base `guid`.
 
-4. **GUID registration:** Each creature instance is registered in the global registry via `registry:register()`. The registry indexes by `id` (primary) and `guid` (secondary). `find_by_keyword()` matches against `keywords` and `name`. `find_by_category("creature")` returns all creatures.
+4. **Registration:** Each creature instance is registered in the global registry via `registry:register()`. The registry indexes by `id` (primary) and, when an object has one, `guid` (secondary). `find_by_keyword()` matches against `keywords` and `name`. `find_by_category("creature")` returns all creatures.
 
 ### Multiple Instances
 
@@ -149,15 +149,17 @@ creature_tick(context, creature)
   ├─ 0b. Territory marking: place marker on room entry (avoid duplicates)
   ├─ 0c. Foreign marker response: "avoid" (flee) or "challenge" (go aggressive)
   ├─ 0d. Pack retreat: flee immediately if health < 20% of max
+  ├─ 0e. Intrusion escalation: warning → threat → attack
   │
   ├─ 1.  UPDATE DRIVES: advance each drive.value by its decay_rate, clamp
   │
   ├─ 2.  PROCESS STIMULI: match queued events to creature.reactions
   ├─ 2a. Bait check: hungry creature drawn to food objects
-  ├─ 2b. Ambush check: stay hidden until trigger condition fires
+  ├─ 2b. Pack coordination: shared threats, pack morale
+  ├─ 2c. Ambush / web ambush: wait until the trigger fires
   │
   ├─ 3.  SCORE ACTIONS: utility scoring with random jitter
-  │      └─ Pack stagger: only alpha attacks this turn
+  │      └─ Forced action overrides; pack stagger delays non-alpha attackers
   │
   └─ 4.  EXECUTE highest-scoring action
 ```
@@ -169,11 +171,12 @@ Each possible action gets a numeric score. The highest score wins. Random jitter
 | Action | Score Formula | Condition |
 |--------|---------------|-----------|
 | `idle` | 10 (constant) | Always available |
-| `wander` | `(curiosity × 0.3) + (wander_chance × 0.2)` | Suppressed during active combat |
-| `flee` | `fear × 1.5` | Only if `fear >= flee_threshold` |
-| `vocalize` | `(fear × 0.3) + (curiosity × 0.1)` | When partially frightened |
+| `wander` | `(curiosity × 0.3) + (wander_chance × 0.2)` | Zero during active combat |
+| `flee` | `fear × 1.5` | Only if `fear >= flee_threshold` (default 50) |
+| `vocalize` | `(fear × 0.3) + (curiosity × 0.1)` | Only if `10 < fear < flee_threshold` |
 | `attack` | `(aggression × 0.5) + (hunger × 0.5)` | Only if prey present in room |
 | `create_object` | `creates_object.priority` (default 15) | Only if `behavior.creates_object` declared |
+| `call_pack` | `aggression × 0.4` | Pack animal in `alive-aggressive` that has not yet called |
 
 Territorial creatures in their home territory get an additional `aggression × 0.3` boost to attack score.
 
@@ -182,11 +185,12 @@ Territorial creatures in their home territory get an additional `aggression × 0
 | Action | What happens |
 |--------|-------------|
 | `idle` | Sets `_state = "alive-idle"`. No movement. |
-| `wander` | Picks a random valid exit (respecting door/size constraints). Moves creature. Sets `_state = "alive-wander"`. Emits narration if player present. |
+| `wander` | Picks a random valid exit (respecting doors, portals, and blocking obstacles; limited to `patrol_rooms` or `territory` when declared). Moves creature. Sets `_state = "alive-wander"`. Emits narration if player present. |
 | `flee` | Same as wander movement, but `_state = "alive-flee"` and different narration. |
 | `vocalize` | Emits the current state's `on_listen` text if player is in same room. No state change. |
 | `attack` | Selects prey via `predator_prey.select_prey_target()`. Delegates to `combat.run_combat()`. On kill: death reshape + respawn registration + stimulus emission. Morale checks on both combatants. |
 | `create_object` | Reads `behavior.creates_object` metadata. Enforces `cooldown` and `max_per_room`. Creates object in room. |
+| `call_pack` | Howls and emits a `pack_call` stimulus. |
 
 ---
 
@@ -198,12 +202,12 @@ Creatures use the **same FSM engine** as inanimate objects (`src/engine/fsm/init
 
 The base template defines four states. Creature definitions extend these:
 
-| State | Template default | Meaning |
-|-------|-----------------|---------|
-| `alive-idle` | ✓ | Resting, alert. Default behavior. |
-| `alive-wander` | ✓ | Moving around aimlessly. |
-| `alive-flee` | ✓ | Escaping a perceived threat. |
-| `dead` | ✓ | Health = 0. `animate = false`, `portable = true`. |
+| State | Meaning |
+|-------|---------|
+| `alive-idle` | Resting, alert. Default behavior. |
+| `alive-wander` | Moving around aimlessly. |
+| `alive-flee` | Escaping a perceived threat. |
+| `dead` | Health = 0. `animate = false`, `portable = true`. |
 
 Creatures extend this with custom states:
 
@@ -211,18 +215,20 @@ Creatures extend this with custom states:
 |----------|------------------|
 | Wolf | `alive-patrol`, `alive-aggressive` |
 | Spider | `alive-web-building` |
-| Cat | `alive-hunt`, `alive-groom` |
+| Cat | `alive-hunt` |
 | Bat | `alive-roosting`, `alive-flying` |
 
 ### Transition Triggers
 
-Creature transitions declare a `verb` field that determines what triggers them:
+Creature transitions declare a `verb` field that names what drives them:
 
-| Verb | Trigger source | Example |
-|------|---------------|---------|
-| `"_tick"` | Autonomous — evaluated by creature engine each turn | `alive-idle → alive-wander` on `wander_roll` |
-| `"_damage"` | Health-based — evaluated on damage receipt | `* → dead` on `health_zero` |
+| Verb | Meaning | Example |
+|------|---------|---------|
+| `"_tick"` | Autonomous behavior | `alive-idle → alive-wander` on `wander_roll` |
+| `"_damage"` | Health-based | `* → dead` on `health_zero` |
 | `"<verb>"` | Player-initiated — standard verb dispatch | Same as object FSM transitions |
+
+`_tick` and `_damage` entries describe the state graph; the creature, combat, and death engines set `_state` directly.
 
 The `"*"` wildcard in `from` matches any state, enabling death transitions from any alive state:
 
@@ -250,7 +256,7 @@ states = {
 
 | Aspect | Object FSM | Creature FSM |
 |--------|-----------|--------------|
-| Transition trigger | Player verbs, timers, effects | `_tick` (autonomous), `_damage`, player verbs |
+| Transition trigger | Player verbs, timers, effects | Behavior engine, damage, player verbs |
 | State naming | Arbitrary (e.g., `lit`, `unlit`) | Convention: `alive-*` prefix for living, `dead` for death |
 | `animate` flag | Not used | State can set `animate = false` to exit tick |
 | `room_presence` | Static per state | Changes each tick based on behavior |
@@ -285,13 +291,13 @@ drives = {
         decay_rate = 2,         -- per-tick delta
         max = 100,              -- upper clamp
         min = 0,                -- lower clamp (default 0)
-        satisfy_action = "eat", -- action that resets this drive
-        satisfy_threshold = 80, -- value at which creature seeks satisfaction
+        satisfy_action = "eat", -- descriptive
+        satisfy_threshold = 80, -- hunger level at which creature seeks bait
     },
 }
 ```
 
-The engine reads `value`, `decay_rate`, `max`, `min` for the tick update. Fields like `satisfy_action` and `satisfy_threshold` are consumed by specific action handlers during scoring.
+The engine reads `value`, `decay_rate`, `max`, `min` for the tick update. The bait check reads `hunger.satisfy_threshold`: eating bait resets hunger to its minimum.
 
 If `drives` is nil or empty, the update is a no-op — creature behavior still works, it just won't be influenced by internal motivations.
 
@@ -325,27 +331,30 @@ Game event (player enters, noise, light change)
                  └─ Emit message if creature is in same room as player
 ```
 
-### Current Emission Points
+### Emission Points
 
 | Event | Stimulus type | Emitted from |
 |-------|--------------|-------------|
 | Player moves into room | `"player_enters"` | Movement verbs |
 | FSM light change | `"light_change"` | `fsm/init.lua` |
-| Loud effect | `"loud_noise"` | `effects.lua` |
+| Loud effect or combat | `"loud_noise"` | `effects.lua`, `combat/init.lua` |
+| Player attacks | `"player_attacks"` | Combat verbs |
 | Creature attacked | `"creature_attacked"` | `actions.lua` |
-| Creature killed | `"creature_died"` | `actions.lua` |
+| Creature killed | `"creature_died"` | `actions.lua`, `combat/init.lua` |
+| Creature flees the player | `"creature_fled"` | Combat verbs |
+| Pack howl | `"pack_call"` | `actions.lua` |
 
 ### Reaction Definition Shape
 
 ```lua
 reactions = {
     player_enters = {
-        action = "evaluate",    -- re-evaluate behavior
+        action = "evaluate",    -- descriptive; scoring decides the action
         fear_delta = 35,        -- add 35 to fear (scaled by distance)
         message = "A rat freezes, beady eyes fixed on you. Its whiskers quiver.",
     },
     player_attacks = {
-        action = "flee",        -- force flee action
+        action = "flee",        -- descriptive
         fear_delta = 80,        -- spike fear
         message = "The rat squeals and bolts!",
     },
@@ -379,7 +388,7 @@ health ≤ 0 detected
   │
   ├─ 1. Check creature.death_state
   │     ├─ Present → reshape_instance() (D-14 in-place metamorphosis)
-  │     └─ Absent → legacy FSM: creature._state = "dead" (backward compat)
+  │     └─ Absent → FSM state only: creature._state = "dead"
   │
   ├─ 2. Capture loot_table before reshape (defensive copy)
   │
@@ -404,7 +413,7 @@ health ≤ 0 detected
 
 ### D-14 Alignment: In-Place Metamorphosis
 
-`reshape_instance()` modifies the creature table **in-place**. The GUID is preserved — the same object that was a living wolf becomes a dead wolf corpse. This is NOT file-swap mutation (`mutation.mutate()`). The creature's death form lives in the same `.lua` file as its living form, declared in the `death_state` table.
+`reshape_instance()` modifies the creature table **in-place**. The registry id is preserved — the same object that was a living wolf becomes a dead wolf corpse. This is NOT file-swap mutation (`mutation.mutate()`). The creature's death form lives in the same `.lua` file as its living form, declared in the `death_state` table.
 
 ```lua
 -- Before reshape
@@ -431,10 +440,6 @@ end
 
 After reshape sets `animate = false`, the creature permanently exits the tick pipeline.
 
-### Sound on Death
-
-When `animate = false` is set during reshape, sound hooks (`stop_by_owner`) silence any ambient loops the creature was playing. The dead state's `on_listen` field provides the new (typically silent) sound description.
-
 ### Spoilage FSM
 
 Reshaped corpses can declare a spoilage lifecycle that uses the standard FSM timer engine:
@@ -445,9 +450,9 @@ fresh ──(timer_expired)──> bloated ──(timer_expired)──> rotten �
 
 Each state overrides sensory/food properties (e.g., bloated → `cookable = false`, rotten → `on_smell` overridden with decay text).
 
-### Backward Compatibility
+### Without `death_state`
 
-If a creature has no `death_state`, the engine falls back to the legacy FSM dead state (`creature._state = "dead"`). No errors, no crashes.
+A creature with no `death_state` simply enters the FSM dead state (`creature._state = "dead"`).
 
 ### Respawn After Death
 
@@ -464,7 +469,7 @@ respawn = {
 The respawn module:
 1. Records the creature's base data when death is processed.
 2. Each tick, `respawn.tick()` decrements timers.
-3. When timer reaches zero **and** population cap not exceeded **and** player is not in the home room, a new instance spawns.
+3. When the timer reaches zero and the player is elsewhere, a new instance spawns if the home room is below the population cap; otherwise the pending respawn is discarded.
 4. If the player is watching (`home_room == player_room`), the timer resets — no spawn-in-face.
 
 ---
@@ -493,7 +498,7 @@ Creatures and objects share the same foundational systems (loader, registry, FSM
 | Autonomous behavior | Acts every turn via drives, reactions, scoring | Passive — responds only to player verbs |
 | Movement | Can move between rooms autonomously | Stays where placed |
 | Death lifecycle | `death_state` reshape + loot + respawn + trauma | Mutation (file-swap via `mutation.mutate()`) |
-| FSM transitions | `_tick` (autonomous), `_damage` (health) | Player verbs and timers only |
+| State changes | Set by behavior, combat, and death engines | Player verbs, timers, effects |
 | Additional metadata | `behavior`, `drives`, `reactions`, `movement`, `awareness`, `combat`, `body_tree`, `loot_table`, `respawn` | None of these fields |
 | Categories | Always includes `"creature"` | Typically `"furniture"`, `"container"`, etc. |
 
@@ -526,7 +531,7 @@ The creature behavior engine has **zero creature-specific code**. All behavior d
 | Prey targets | `behavior.prey` | Array scanned by `predator_prey` module |
 | Ambush hiding | `behavior.ambush` | Metadata-driven trigger check |
 
-Adding a new creature type requires **only** a new `.lua` file in `src/meta/creatures/`. No engine code changes.
+Adding a new creature type requires **only** a new `.lua` file in the world's `creatures/` folder (and a room instance to place it). No engine code changes.
 
 ---
 
@@ -548,7 +553,7 @@ src/engine/creatures/
 └── loot.lua           4-pattern loot table: always, weighted, variable, conditional
 ```
 
-## Appendix B: Creature Definition Checklist
+## Appendix B: Minimal Creature Definition
 
 Minimum viable creature (the engine handles nil safely for optional fields):
 
@@ -582,11 +587,11 @@ return {
 
 ## See Also
 
-- **Creature Template (detailed):** `docs/architecture/meta/creature-template.md`
-- **Creature Loading (detailed):** `docs/architecture/meta/creature-loading.md`
-- **Creature Behavior Engine (detailed):** `docs/architecture/meta/creature-behavior-engine.md`
-- **Creature Combat Integration:** `docs/architecture/meta/creature-combat-integration.md`
-- **Core Principles:** `docs/architecture/meta/core-principles.md` — Principles 0, 0a, 8
-- **FSM Lifecycle:** `docs/architecture/engine/fsm-object-lifecycle.md`
-- **Instance Model:** `docs/architecture/meta/instance-model.md`
-- **Effects Pipeline:** `docs/architecture/engine/effects-pipeline.md`
+- [Creature Template](creature-template.md)
+- [Creature Loading](creature-loading.md)
+- [Creature Behavior Engine](creature-behavior-engine.md)
+- [Creature Combat Integration](creature-combat-integration.md)
+- [Core Principles](core-principles.md) — Principles 0 and 8
+- [FSM Lifecycle](../../design/fsm-object-lifecycle.md)
+- [Instance Model](instance-model.md)
+- [Effects Pipeline](../engine/effects-pipeline.md)

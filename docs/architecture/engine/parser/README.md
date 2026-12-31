@@ -6,7 +6,7 @@ The parser turns typed text into a verb and a noun and runs the verb's handler. 
 
 | Document | Contents |
 |----------|----------|
-| [Pipeline overview](parser-pipeline-overview.md) | How the pieces fit together, and known gaps |
+| [Pipeline overview](parser-pipeline-overview.md) | How the pieces fit together |
 | [Player input reference](parser-overview.md) | What the player can type |
 
 ## Tiers
@@ -23,13 +23,3 @@ The numbers are names, not the order of execution.
 | 6 | [Fuzzy noun resolution](parser-tier-6-fuzzy.md) | Resolve inexact object names | `fuzzy.lua` |
 
 The Tier 3 matcher, its index and build scripts are described in [embedding-system.md](embedding-system.md).
-
-## Other documents here
-
-These record plans and analysis, and may not match the current code.
-
-| Document | Contents |
-|----------|----------|
-| [parser-strategy.md](parser-strategy.md) | Parser strategy |
-| [prime-directive-roadmap.md](prime-directive-roadmap.md) | Improvement roadmap |
-| [hang-root-cause-analysis.md](hang-root-cause-analysis.md) | Analysis of a parser hang |

@@ -42,15 +42,11 @@ An object supplies a tool through `provides_tool` (a string or a list).
 
 ## Where it looks for matches
 
-| Searched | Not searched |
-|----------|--------------|
-| Hands and containers held in them | Containers inside a room-level container |
-| Room objects | |
-| Contents of room containers | |
-| Surface contents, including inaccessible surfaces | |
-| Containers resting on surfaces | |
-
-A match in a matchbox inside the nightstand drawer is two containers deep, so `light candle` does not plan from it. The search for other tools does not look inside containers that rest on surfaces or are held.
+- Hands and containers held in them
+- Room objects
+- Contents of room containers
+- Surface contents, including inaccessible surfaces
+- Containers resting on surfaces
 
 ## Execution
 

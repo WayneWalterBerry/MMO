@@ -1,6 +1,6 @@
 # Parser Pipeline Overview
 
-How a line of player input becomes a verb handler call. This describes the code as it is built; where it differs from older design documents, the code wins.
+How a line of player input becomes a verb handler call.
 
 ## 1. The six tiers
 
@@ -191,17 +191,7 @@ Verb handlers find objects through helpers in `verbs/helpers/search.lua`: contex
 
 The highest score wins. A tie asks "Which do you mean: A or B?". Words of 3 letters or fewer are never typo-corrected. Some searches set `ctx._exact_only` to skip this tier.
 
-## 10. Known gaps
-
-- **Tier 3 threshold.** `scoring_mode` is never set, so the Jaccard threshold (0.40) is applied to BM25 sums, which are often far higher. It rejects very little. The same omission leaves the context recency boost (`phase3` mode) off outside tests.
-- **"again" does nothing.** `context.lua` implements command repeat and direction history, but the game loop never calls them.
-- **Unused code.** `idioms.lua`, `questions.lua`, `fuzzy.correct_typo`, `fuzzy.score_with_context` and the `MIN_CONFIDENCE` / `AUTO_ACCEPT` constants are not used by the game.
-- **Verb correction can pick an unrelated verb.** `gimme` runs `time`.
-- **Planning misses deeply nested tools.** A match in a matchbox inside the nightstand drawer is not found.
-- **BM25 data is behind the index.** `bm25_data.lua` was generated from 11,131 phrases; the index has 11,755. The generator it names, `scripts/add_missing_objects.py`, is not in the repository.
-- **Web download.** The web build fetches the embedding vectors, which the Lua parser does not read.
-
-## 11. Debugging and tests
+## 10. Debugging and tests
 
 ```bash
 lua src/main.lua --debug     # show Tier 3 matches and scores
@@ -214,5 +204,4 @@ lua test/run-tests.lua       # includes test/parser/
 - [embedding-system.md](embedding-system.md): the Tier 3 matcher and index
 - [What the player can type](parser-overview.md)
 - Tiers: [1](parser-tier-1-politeness.md), [2](parser-tier-2-basic.md), [3](parser-tier-3-compound.md), [4](parser-tier-4-goap.md), [5](parser-tier-5-context.md), [6](parser-tier-6-fuzzy.md)
-- [Prime Directive architecture](../prime-directive-architecture.md)
 - [Parser tiers design spec](../../../design/prime-directive-tiers.md): uses its own tier numbering

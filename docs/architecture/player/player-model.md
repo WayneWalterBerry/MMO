@@ -1,18 +1,6 @@
 # Player Model
 
-**Version:** 1.0  
-**Extracted from:** 00-architecture-overview.md  
-**Purpose:** Complete specification of player entity structure, inventory system, and skill mechanics.
-
----
-
-## Overview
-
-The player is a first-class entity in the game state. The player model defines:
-- What the player can hold (hand slots)
-- What the player can wear (body slots)
-- What skills the player has learned
-- How player state persists and updates
+The player model defines what the player can hold, what the player can wear, what the player has learned, and where the player is.
 
 ---
 
@@ -20,174 +8,119 @@ The player is a first-class entity in the game state. The player model defines:
 
 ```lua
 player = {
-    hands = { left = nil, right = nil },     -- What's held in hands?
-    worn = {                                  -- What's worn?
-        head = nil,
-        torso = nil,
-        feet = nil,
-        -- ... other body slots
+    -- Position
+    location = "room-id",               -- canonical current room ID
+    visited_rooms = { ["room-id"] = true },
+
+    -- Carrying
+    hands = { nil, nil },               -- [1] = left, [2] = right
+    worn = {},                          -- array of worn item IDs
+    skills = {},                        -- learned skills, e.g. { sewing = true }
+
+    -- Body
+    max_health = 100,
+    health = 100,                       -- used by the combat path (see health.md)
+    injuries = {},                      -- active injury instances
+    consciousness = {
+        state = "conscious",            -- "conscious" | "unconscious"
+        wake_timer = 0,
+        cause = nil,
+        unconscious_since = nil,
     },
-    skills = {
-        lockpicking = false,
-        sewing = false,
-        -- ... learned skills
-    }
+
+    -- Flags
+    state = {
+        bloody = false,
+        poisoned = false,
+        has_flame = 0,                  -- ticks left on a struck match
+    },
+
+    -- Combat data
+    body_tree = { head = {...}, torso = {...}, arms = {...}, hands = {...}, legs = {...}, feet = {...} },
+    combat = { size = "medium", speed = 4, natural_weapons = {...}, natural_armor = nil },
 }
 ```
+
+Subsystems add fields as they need them, for example `state.bleed_ticks`, `state.hints_shown`, `nutrition` and `stress`.
+
+### Canonical state
+
+- All player state lives on `ctx.player`; new player fields go there or in a sub-table such as `ctx.player.state`.
+- `ctx.current_room` is the room object, a convenience reference. The canonical location is `ctx.player.location`.
+- Derived values, such as appearance text, are computed rather than stored.
 
 ---
 
 ## Hand System
 
-**Capacity:** 2 hands total (left + right)
+The player has two hand slots. A slot holds an object instance (some paths store its ID) or `nil`.
 
-**Object Declaration:**
-- Objects declare `hands_required` (0, 1, or 2)
-- Examples:
-  - Single-handed: dagger, torch, key (1 hand)
-  - Two-handed: sword, bow, heavy box (2 hands)
-  - Hands-free: worn items, tools in containers
+- Only portable objects can be taken. Others answer with their `not_portable_reason` or a generic refusal.
+- `hands_required` defaults to 1. A two-handed object occupies both slots and needs both free.
+- With no free hand, `take` fails: "Your hands are full. Drop something first."
+- Taking an item out of a container or bag also needs a free hand.
+- Worn items do not use hand slots.
 
-**Hand Resolution Logic:**
-- When player attempts TAKE, engine checks available hands
-- Heavy/large items tie up both hands
-- Worn items don't consume hand slots
-- If insufficient hands, action fails: "Your hands are full"
-
-**Hand State Management:**
-- Hands track object GUIDs
-- Setting to `nil` represents "empty"
-- TAKE populates hands; DROP clears them
-- Player can manually switch grip (LEFT/RIGHT commands, future)
+Compound tool use, such as striking a match on a matchbox, requires both objects in hand. See [inventory.md](inventory.md).
 
 ---
 
 ## Wearable System
 
-**Body Slots:**
-- Each worn item occupies one body slot
-- Standard slots: head, torso, feet, hands (gloves), back (backpack)
-- Expandable: custom slots per wearable
+An object is wearable when it has a `wear` table (or the simpler `wearable = true`, which means outer layer on the torso).
 
-**Slot Conflict Rules:**
-- Only one item per slot
-- Attempting to wear item in occupied slot: fails with "Already wearing X"
-- REMOVE unequips item to hands (must have hand space)
-
-**Wearable Capabilities:**
-1. **Containers:** Backpack on back becomes accessible storage
-2. **Vision Blocking:** Sack on head / blindfold disables LOOK verb
-3. **Light Casting:** Lantern on head casts light (worn light sources)
-4. **Protection:** Armor reduces damage (Phase 2+)
-5. **Tool Provision:** Gloves might provide grip bonus (Phase 2+)
-
-**Wearable Object Declaration:**
 ```lua
-backpack = {
-    type = "wearable",
-    wear_slot = "back",
-    is_container = true,
-    capacity = 10,
-}
-
-blindfold = {
-    type = "wearable",
-    wear_slot = "head",
+wear = {
+    slot = "head",
+    layer = "outer",            -- "inner" | "outer" | "accessory" (default "outer")
+    max_per_slot = 2,           -- accessory limit
     blocks_vision = true,
+    provides_armor = 1,
+    provides_warmth = true,
+    wear_quality = "makeshift",
 }
 ```
 
----
+`wear_alternate[slot]` overrides these values when the player names a slot ("wear X on head").
 
-## Skills System
+**Conflict rules:**
+- Two items cannot share the same slot and layer: "You're already wearing X. Remove it first."
+- An inner and an outer layer can share a slot.
+- Accessories do not conflict with layers; they are limited by `max_per_slot`.
 
-**Mechanics:**
-- Binary state (learned or not learned)
-- Once learned, persists for entire game session
-- Gates access to certain verbs and tool combinations
+`wear` picks the item up first if it is not already held, then moves it from the hand to `player.worn` and fires the item's `on_wear` hook. `remove` returns it to a hand.
 
-**Skill Gating:**
-1. **Verb Gating:** Some verbs require skills
-   - SEW verb requires `skills.sewing`
-   - PICK verb requires `skills.lockpicking`
-   - Attempting without skill: "You lack the skill to do that"
-
-2. **Tool Combinations:** Skills unlock advanced tool uses
-   - PIN + lockpicking skill → creates lock pick (mutation)
-   - Without skill, PIN remains a simple PIN
-
-3. **New Mutations:** Learning skills opens new state transitions
-   - Lockpicking skill enables lock picking state for doors
-
-**Skill Discovery:**
-- Found manual, read it → learn skill
-- NPC teaching → learn skill
-- Puzzle solve with proper sequence → learn skill
-- Practice (future): repeated tool use might grant skill (Phase 2+)
-
-**Skill Storage:**
-```lua
-player.skills = {
-    lockpicking = false,    -- Not yet learned
-    sewing = true,          -- Learned
-    alchemy = false,
-}
-```
+**What worn items do:**
+- A container worn on the back acts as a backpack; its contents stay reachable.
+- `blocks_vision` blinds the player (see [player-sensory.md](player-sensory.md)).
+- Worn objects with `casts_light` count as carried light.
 
 ---
 
-## Player Location & Context
+## Skills
 
-**Location Tracking:**
-- `ctx.current_room` stores player's current room ID
-- Updated when movement verb executes successfully
-- Used for:
-  - Sensory queries (what can player see/feel?)
-  - Object ticking (only objects in current room + player hands tick)
-  - Exit validation (can player exit from current room?)
+Skills are binary: learned or not. There are no levels or points.
 
-**Movement Details:** See [player-movement.md](player-movement.md)
+- Reading an object with `grants_skill` teaches the skill (the sewing manual grants `sewing`).
+- A skill gates a verb: `sew` requires `player.skills.sewing`, and without it the player is told to find instructions.
+- A learned skill lasts for the game session.
 
 ---
 
-## Player State in Game State
+## Location and Context
 
-**Full State Context:**
-```lua
-ctx = {
-    player = { ... },           -- Current player state (hands, worn, skills)
-    current_room = "bedroom",   -- Player location
-    -- ... rest of game state
-}
-```
-
-**What's Persisted:**
-- Player's hands and worn items
-- Player's skills (learned state)
-- Player's current room
-- All mutated to cloud storage on each turn
-
-**What's NOT Player-Specific:**
-- Object definitions (shared across players in multi-player scenarios)
-- Room layout (shared)
-- Time (global clock)
-
----
-
-## Related Systems
-
-- **Skills:** See `player-skills.md` for detailed design
-- **Movement:** See `player-movement.md` for movement mechanics
-- **Sensory:** See Light & Dark System (Layer 8) for vision blocking and sensory gating
-- **Tool Resolution:** Tool resolution uses player inventory; see `verb-system.md`
-- **Consumables:** Consumed items remove from player inventory; see Layer 9
+`player.location` and `ctx.current_room` are updated together by movement. The location determines what the player can perceive and reach, and which objects tick. See [player-movement.md](player-movement.md).
 
 ---
 
 ## Design Rationale
 
-1. **Discrete Hand Slots:** Two hands mirrors physical reality; creates weight/burden puzzle
-2. **Wearable Slots:** Clothing system adds flavor and solves weight management differently
-3. **Binary Skills:** No levels/points; gates new verb access cleanly
-4. **Location Tracking:** Enables efficient object ticking (only active area) and sensory gating
-5. **Cloud Persistence:** Player state survives cross-device play; enables analytics on character evolution
+1. **Two discrete hands** mirror physical reality and make carrying a puzzle.
+2. **Wearable slots and layers** add realism and offer another way to manage what you carry.
+3. **Binary skills** unlock new actions cleanly, without progression arithmetic.
+4. **A tracked location** keeps ticking and sensory queries to the active area.
+
+## Related
+
+- [verb-system.md](../../design/verb-system.md)
+- [tools-system.md](../../design/tools-system.md)

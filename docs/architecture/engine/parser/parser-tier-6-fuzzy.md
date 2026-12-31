@@ -40,8 +40,6 @@ Fuzzy resolution is skipped when `ctx._exact_only` is set or a disambiguation pr
 
 The highest score wins. Among tied size or weight matches, the largest or smallest value wins. Any remaining tie asks "Which do you mean: A or B?".
 
-`correct_typo`, `score_with_context`, `confidence`, `MIN_CONFIDENCE` and `AUTO_ACCEPT` are not used by the game.
-
 ## Tests
 
 `test/parser/test-fuzzy-nouns.lua` and `test/parser/test-fuzzy-resolution.lua`

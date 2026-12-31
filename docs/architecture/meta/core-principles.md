@@ -1,15 +1,14 @@
 # Core Architecture Principles
 
-**Version:** 1.1  
-**Last Updated:** 2026-03-27  
-**Author:** Brockman (Documentation); Updated by Bart (Architect)  
-**Purpose:** The 9 foundational principles that govern how the object system works.
+The foundational principles that govern how the object system works.
 
 ---
 
 ## Overview
 
-These nine principles form the bedrock of the MMO architecture. They define how objects are created, stored, modified, perceived, and related to each other in the game world. Every design decision in the engine traces back to one or more of these principles.
+These principles form the bedrock of the MMO architecture. They define how objects are created, stored, modified, perceived, and related to each other in the game world. Every design decision in the engine traces back to one or more of these principles.
+
+World content lives under `src/meta/worlds/<world>/` (objects, creatures, rooms, injuries, levels). Templates live in `src/meta/templates/` and materials in `src/meta/materials/`.
 
 ## Table of Contents
 
@@ -19,7 +18,7 @@ These nine principles form the bedrock of the MMO architecture. They define how 
 2. [Base Objects → Object Instances](#2-base-objects--object-instances)
 3. [Objects Have FSM; Instances Know Their State](#3-objects-have-fsm-instances-know-their-state)
 4. [Composite Objects Encapsulate Inner Objects](#4-composite-objects-encapsulate-inner-objects)
-5. [Multiple Instances Per Base Object; Each Instance Has a Unique GUID](#5-multiple-instances-per-base-object-each-instance-has-a-unique-guid)
+5. [Multiple Instances Per Base Object; Each Instance Has a Unique Identity](#5-multiple-instances-per-base-object-each-instance-has-a-unique-identity)
 6. [Objects Exist in Sensory Space; State Determines Perception](#6-objects-exist-in-sensory-space-state-determines-perception)
 7. [Objects Exist in Spatial Relationships](#7-objects-exist-in-spatial-relationships)
 8. [The Engine Executes Metadata; Objects Declare Behavior](#8-the-engine-executes-metadata-objects-declare-behavior)
@@ -29,36 +28,27 @@ These nine principles form the bedrock of the MMO architecture. They define how 
 
 ## 0. Objects Are Inanimate
 
-**The object system is designed exclusively for physical, inanimate things.** Furniture, tools, weapons, containers, consumables, and other environmental objects are the domain of the object system. **Living creatures — rats, guards, NPCs, animals — are NOT objects.**
+**Objects are passive.** Furniture, tools, weapons, containers, consumables, and other environmental things respond to external actions but do not pursue goals. Living things opt in to agency by declaring `animate = true`; only those are driven by the creature engine.
 
 ### Why This Distinction Matters
 
-Living creatures have fundamentally different requirements than inanimate objects:
+Living creatures have different requirements than inanimate objects:
 
-- **Behavior Trees & AI:** Creatures need sophisticated decision-making, goal-driven behavior, and reactive intelligence. Objects are passive — they respond to external actions but do not independently pursue goals.
-- **Pathfinding & Movement:** Creatures navigate space, avoid obstacles, and plan routes. Objects exist at a spatial location; they don't move on their own.
-- **Dialogue & Communication:** Creatures interact with players through speech, memory of past encounters, and dynamic responses. Objects provide sensory information only.
-- **Persistent Agency:** Creatures maintain internal state (hunger, fear, memory, goals). Objects reflect the state of the world (broken, lit, open, consumed).
+- **AI:** Creatures choose their own actions from drives and stimuli. Objects only react to verbs and timers.
+- **Movement:** Creatures move between rooms through exits. Objects stay where they are put.
+- **Persistent agency:** Creatures maintain internal drives (hunger, fear, curiosity). Objects reflect the state of the world (broken, lit, open, consumed).
+
+Creatures are still Lua tables loaded by the same loader and stored in the same registry, so sensory properties, states, and materials work the same way. See [creatures.md](creatures.md).
 
 ### Design Consequence
 
-When designing a game feature, ask: **"Is this alive?"** If yes, it's a future NPC/creature system. If no, it belongs in the object system.
+When designing a game feature, ask: **"Is this alive?"** If yes, it is a creature (`template = "creature"`, in the world's `creatures/` folder). If no, it is an object.
 
 **Examples:**
-- ✅ A rat that scurries away → **Not an object.** This requires creature AI, pathing, and behavior trees. Defer to NPC system.
-- ✅ A rat trap (the device) → **Is an object.** It's a container/tool that sits in space and has states (armed, sprung, empty).
-- ✅ A candle → **Is an object.** It has states (lit, unlit, spent) and responds to player actions.
-- ✅ A guard → **Not an object.** This requires dialogue, patrol routes, combat AI, and memory. Defer to NPC system.
-
-### Future: NPC System
-
-NPCs, creatures, and living things will eventually have their own architecture:
-- **State Machines for AI:** Desire-driven state machines, goal hierarchies, or behavior trees
-- **Pathfinding & Spatial Reasoning:** A* pathfinding, obstacle avoidance, territory mapping
-- **Dialogue System:** Conversation trees, relationship tracking, dynamic responses
-- **Creature Types:** Specific AI profiles for rats, guards, merchants, enemies, etc.
-
-This is **not yet designed or architected**. Do not attempt to model living things using the object system as a workaround.
+- A rat that scurries away is a **creature**.
+- A rat trap is an **object**: it sits in space and has states (armed, sprung, empty).
+- A candle is an **object**: it has states (lit, unlit, spent) and responds to player actions.
+- A dead creature becomes an **object** again: it is reshaped in place into something portable or furniture-like.
 
 ---
 
@@ -70,14 +60,14 @@ This is **not yet designed or architected**. Do not attempt to model living thin
 
 ### The Nesting Pattern
 
-Each room file is a Lua table containing top-level objects with nested children. Nesting occurs via four relationship keys:
+Each room file has an `instances` list of top-level objects with nested children. Nesting occurs via four relationship keys:
 
 | Key | Meaning | Relationship | Example |
 |-----|---------|--------------|---------|
-| `on_top` | Items sitting on a surface | Object rests on parent's surface | Candle on nightstand |
+| `on_top` | Items sitting on a surface | Object rests on parent's `top` surface | Candle holder on nightstand |
 | `contents` | Items inside a container | Object is inside parent's cavity | Matches in matchbox |
-| `nested` | Objects in a physical slot (not "inside") | Object occupies parent's slot without being inside | Drawer in nightstand slot |
-| `underneath` | Hidden items under parent | Object hidden until parent is moved/lifted | Brass key under rug |
+| `nested` | Objects in a physical slot | Object occupies a slot in the parent | Drawer in nightstand slot |
+| `underneath` | Items under the parent | Object sits on parent's `underneath` surface | Brass key under rug |
 
 ### The Architectural Decision: Why Deep Nesting?
 
@@ -86,57 +76,36 @@ Each room file is a Lua table containing top-level objects with nested children.
 **Example Room Structure:**
 ```lua
 return {
-    -- Nightstand: solid furniture with a drawer slot
-    {
-        id = "nightstand",
-        type_id = "{guid-nightstand}",
-        location = "room",
-        on_top = {
-            -- Candle holder sitting on nightstand surface
-            {
-                id = "candle-holder",
-                type_id = "{guid-holder}",
-                contents = {
-                    -- Candle inside the holder
-                    { id = "candle", type_id = "{guid-candle}" },
+    instances = {
+        -- Nightstand: solid furniture with a drawer slot
+        { id = "nightstand", type_id = "{guid-nightstand}",
+            on_top = {
+                { id = "candle-holder", type_id = "{guid-holder}",
+                    contents = {
+                        { id = "candle", type_id = "{guid-candle}" },
+                    },
                 },
+                { id = "poison-bottle", type_id = "{guid-poison}" },
             },
-            -- Poison bottle also on nightstand
-            { id = "poison-bottle", type_id = "{guid-poison}" },
-        },
-        nested = {
-            -- Drawer is in the nightstand's slot (not "inside" it)
-            {
-                id = "drawer",
-                type_id = "{guid-drawer}",
-                state = "closed",
-                contents = {
-                    -- Matchbox inside the drawer
-                    {
-                        id = "matchbox",
-                        type_id = "{guid-matchbox}",
-                        state = "closed",
-                        contents = {
-                            { id = "match-1", type_id = "{guid-match}" },
-                            { id = "match-2", type_id = "{guid-match}" },
-                            -- ... more matches
+            nested = {
+                { id = "drawer", type_id = "{guid-drawer}",
+                    contents = {
+                        { id = "matchbox", type_id = "{guid-matchbox}",
+                            contents = {
+                                { id = "match-1", type_id = "{guid-match}" },
+                                { id = "match-2", type_id = "{guid-match}" },
+                            },
                         },
                     },
                 },
             },
         },
-    },
 
-    -- Rug: can have items hidden beneath it
-    {
-        id = "rug",
-        type_id = "{guid-rug}",
-        location = "room",
-        underneath = {
-            -- Brass key hidden under the rug
-            { id = "brass-key", type_id = "{guid-key}" },
-            -- Trap door hidden under the rug, not yet visible
-            { id = "trap-door", type_id = "{guid-trap}", hidden = true },
+        -- Rug: has an item hidden beneath it
+        { id = "rug", type_id = "{guid-rug}",
+            underneath = {
+                { id = "brass-key", type_id = "{guid-key}" },
+            },
         },
     },
 }
@@ -144,56 +113,49 @@ return {
 
 ### Key Rules
 
-1. **Containers require `contents` key:** Only objects with a `contents` key can hold items. "Put X inside Y" fails if Y has no `contents`.
-   - Nightstand has NO `contents` (it's solid furniture)
-   - Drawer HAS `contents` (it can hold things)
-   - "Put pillow inside drawer" → ✅ WORKS
-   - "Put pillow inside nightstand" → ❌ FAILS
+1. **The base object decides what can hold things:** Player `PUT` commands check the parent's definition (`surfaces`, or `container = true`), not the room file. A drawer is a container, so "put pin in drawer" works; a solid piece of furniture with no `inside` surface rejects "put X in Y".
 
-2. **`nested` is for physical slots:** Use `nested` when an object occupies a discrete slot in the parent, not thrown inside.
-   - Drawer is in the nightstand's slot (a specific designed cavity)
-   - Matches are in the matchbox's cavity (use `contents`)
+2. **`nested` is for physical slots:** Use `nested` when an object occupies a discrete slot in the parent (a drawer in a nightstand), and `contents` when it lies loose inside a cavity (matches in a matchbox). At load time both place the child inside the parent.
 
 3. **Each instance has identity:** Every nested object has:
-   - `id` — a unique identifier within the room instance
-   - `type_id` — a GUID reference to its object template/definition
-   - Instance overrides (e.g., `state = "closed"`, `hidden = true`) live on the instance
+   - `id` — unique across all loaded rooms
+   - `type_id` — the GUID of its base object definition
+   - `overrides` (optional) — properties merged over the base definition
 
-4. **`underneath` items are hidden:** Items in the `underneath` key are not visible until the parent object is moved or lifted. Setting `hidden = true` on an underneath item makes it extra hidden (e.g., a trap door under a rug that looks like floor).
+4. **`underneath` items are out of reach until revealed:** The parent declares a `surfaces.underneath` zone, typically with `accessible = false`. Moving the parent makes the zone accessible and the items drop to the floor.
 
 ### Why This Pattern Matters
 
 - **Self-Documenting:** The nested structure IS the room layout. Developers read the `.lua` file and visualize the scene.
 - **Encapsulation:** Each container fully owns its contents; parent-child relationships are explicit.
 - **Solves Surface Ambiguity:** Using `on_top`, `contents`, and `nested` explicitly clarifies how objects relate — no guessing.
-- **Constraint Enforcement:** The engine can verify that only objects with `contents` receive PUT-INSIDE commands.
 - **Composable:** Furniture can be designed as templates and instantiated multiple times with nested variations.
 
 ### Instance vs. Template
 
-**Template (drawer.lua):**
+**Base object (drawer.lua):**
 ```lua
 return {
+    guid = "{guid-drawer}",
     id = "drawer",
-    name = "a wooden drawer",
-    is_container = true,
-    -- No contents in template; contents vary per instance
+    name = "a small drawer",
+    container = true,
+    -- No contents here; contents vary per instance
 }
 ```
 
-**Room Instance (.../bedroom.lua):**
+**Room instance:**
 ```lua
 {
-    id = "drawer-1",
+    id = "drawer",
     type_id = "{guid-drawer}",  -- References drawer.lua
-    state = "closed",
     contents = {  -- Room instance defines what's IN this drawer
         { id = "matchbox", type_id = "{guid-matchbox}" },
     },
 }
 ```
 
-The template defines the object's behavior; the room instance defines what it contains and its state.
+The base object defines behavior; the room instance defines what it contains.
 
 ### Design Consequence
 
@@ -203,9 +165,7 @@ When building a room, ask:
 - **Is this object in a physical slot (drawer, cubby, pocket)?** Use `nested`.
 - **Is this object hidden under something?** Use `underneath`.
 
-Never mix relationships. Each parent has exactly one type of child relationship to its instances.
-
-**Source:** Wayne (2026-03-21) — Approved deep nesting as the standard for room .lua files.
+A parent can use several keys at once; the nightstand above has both `on_top` and `nested` children.
 
 ---
 
@@ -216,45 +176,35 @@ This engine operates on a fundamental architectural principle: **all game object
 ### The Pattern: Code → Live Instances → Mutations
 
 #### Load Phase
-At startup, the engine reads all `.lua` object files from disk exactly once (objects in `src/meta/objects/`, creatures in `src/meta/creatures/`). For each object file (e.g., `src/meta/objects/candle.lua`):
+At startup, the engine reads the world's object and creature `.lua` files. For each file (e.g., `objects/candle.lua`):
 
-1. **Store as string:** The entire source code is stored in memory as a Lua string
-2. **Parse into table:** The source string is parsed (via `load()`) into a live Lua table and registered in the object registry
-3. **Ready for mutation:** The object is now a live, mutable data structure in RAM
-
-Example:
-```lua
--- candle.lua on disk
-{
-    id = "candle",
-    name = "A tapered candle",
-    provides_tool = "fire_source",
-    mutations = { light = { becomes = "candle-lit", message = "..." } }
-}
-
--- At runtime (after load phase):
--- registry["candle"] = { id="candle", name="...", mutations={...}, ... }
--- This live table is now ready to be mutated
-```
+1. **Store as string:** The source code is kept in memory, keyed by object id
+2. **Parse into table:** The source is run in a sandbox to produce a Lua table, and its template is resolved
+3. **Instantiate:** Room instances are deep-copied from that base table and registered in the object registry
 
 #### Runtime Mutation: Two Strategies
 
-When the engine mutates an object during gameplay, it employs two strategies:
+When the engine changes an object during gameplay, it employs two strategies:
 
-**Strategy 1: Direct Table Mutation (FSM State Swap)**  
-For transitions within the same state family (e.g., `candle` → `candle-lit`), the engine modifies the live table directly:
-- Looks up the target state from the `mutations` table
-- Applies new properties from the target state definition into the live table
-- The registry entry is updated in-place; no reload needed
-- Example: Lighting a candle swaps its `provides_tool` capability and message text
+**Strategy 1: Direct Table Mutation (FSM Transition)**  
+For objects that declare `states` and `transitions`, the engine modifies the live table directly:
+- Finds the transition that matches the current state and verb
+- Applies the target state's properties, then the transition's `mutate` changes
+- The registry entry is updated in place
+- Example: Lighting a candle moves it from `unlit` to `lit`, which adds `provides_tool` and `casts_light`
 
-**Strategy 2: Code Re-parsing (`becomes` Mutation)**  
-For terminal transitions or complex state changes, the engine re-parses source code into a fresh table:
-- Retrieves the stored source string for the new state (e.g., `candle-lit.lua` source)
-- Calls `load()` to parse the source into a new table
-- Swaps the registry entry: old table removed, new table inserted
-- All references to the object now point to the fresh definition
-- Example: A candle transitioning to `candle-spent` (terminal state) gets a complete object definition swap
+**Strategy 2: Code Rewrite (`becomes` Mutation, D-14)**  
+For transformations into a different object, the engine swaps in fresh code:
+
+```lua
+mutations = {
+    ["break"] = { becomes = "mirror-broken", message = "..." },
+}
+```
+
+- Retrieves the stored source for `mirror-broken`
+- Parses it into a new table and resolves its template
+- Carries over location and contents, then replaces the registry entry under the same id
 
 ### The Key Insight
 
@@ -274,7 +224,7 @@ All object mutations exist **in-memory only**. Restarting the game:
 - Creates new live instances from source
 - Player progress is lost (unless explicitly persisted)
 
-**Future Perspective:** The architecture does not preclude persistence (save/load to disk or cloud). However, that remains a future concern. The current principle is: **objects are temporary instances derived from eternal source code**. When you quit, you dissolve back to the source.
+**Objects are temporary instances derived from eternal source code.** When you quit, the world dissolves back to the source.
 
 ### Why This Matters
 
@@ -294,136 +244,114 @@ The game world architecture is built on a two-tier object model: **immutable bas
 
 Base objects are immutable templates that exist in the **source code**. Each base object:
 
-- **Is an authored artifact:** Designed by game developers, stored as `.lua` files in `src/meta/objects/` (and `src/meta/creatures/` for animate beings)
-- **Has a unique GUID:** Enables future downloading from a web service and caching
+- **Is an authored artifact:** Designed by game developers, stored as `.lua` files in the world's `objects/` folder (and `creatures/` for animate beings)
+- **Has a unique GUID:** Room instances reference it via `type_id`, and the web build fetches definitions by GUID
 - **Defines identity:** Answers the question "what is this thing?" (e.g., "this is a candle")
-- **Is NOT mutable at runtime:** The `.lua` file is read once at load time and defines the permanent blueprint
-- **Can inherit from other base objects:** Enables template hierarchies (e.g., `small-item` template → `candle` base object → `bedroom-candle` instance)
+- **Is NOT mutable at runtime:** The `.lua` file defines the permanent blueprint
+- **Can inherit from a template:** `small-item` template → `candle` base object → `candle` instance
 
 Example hierarchy:
 ```
 Template (base): small-item
   ↓ (inherits from)
 Base Object: candle
-  ↓ (instance created at room load)
-Instance: candle-1 (living table in registry)
+  ↓ (instance created at world load)
+Instance: candle (live table in registry)
 ```
 
 ### Object Instances (The Runtime Layer)
 
-Object instances are **created at room load time** from base objects. Each instance:
+Object instances are **created when the world loads** from the instance lists in every room. Each instance:
 
-- **Inherits everything from its base object:** Properties, capabilities, mutation definitions
-- **IS mutable at runtime:** FSM state changes, property mutations, timer state, containment changes
+- **Inherits everything from its base object:** Properties, capabilities, states, transitions
+- **IS mutable at runtime:** FSM state changes, property mutations, containment changes
 - **Is a live Lua table in the registry:** A mutable data structure in memory
-- **Is ephemeral:** Lives for the duration of the game session; destroyed on restart
-- **Multiple instances can derive from the same base object:** The same candle base object can spawn many candle instances in a room (future work: instancing system)
+- **Is ephemeral:** Lives for the duration of the game session
+- **Can share a base object with other instances:** The same `match` definition produces `match-1`, `match-2`, and so on
 
 Example at runtime:
 ```lua
--- Base object (immutable, source of truth)
-base_candle = { id = "candle", name = "A tapered candle", provides_tool = "fire_source" }
-
--- Instance 1 (mutable, in registry)
-bedroom_candle = { id = "candle", name = "A tapered candle", provides_tool = "fire_source", state = "lit" }
-
--- Instance 2 (mutable, in registry)
-kitchen_candle = { id = "candle", name = "A tapered candle", provides_tool = "fire_source", state = "unlit" }
+-- Two instances of one base object, with independent state
+match_1 = { id = "match-1", type_id = "{guid-match}", _state = "lit" }
+match_2 = { id = "match-2", type_id = "{guid-match}", _state = "unlit" }
 ```
 
 ### The Principle
 
-**The game world is composed of object instances derived from immutable base objects.** Base objects define identity (what something IS); instances hold state (what's happening to it RIGHT NOW). Base objects are authored artifacts with GUIDs for distribution; instances are ephemeral runtime entities created and destroyed as the player navigates the world.
+**The game world is composed of object instances derived from immutable base objects.** Base objects define identity (what something IS); instances hold state (what's happening to it RIGHT NOW). Base objects are authored artifacts with GUIDs for distribution; instances are ephemeral runtime entities.
 
 ### Why This Matters
 
 1. **Clean separation of concerns:** Base objects are "what exists"; instances are "what is"
 2. **Scalability:** Many instances can derive from few base objects (efficient memory use)
-3. **Distribution:** Base objects with GUIDs can be downloaded from a web service and cached
-4. **Inheritance flexibility:** Template hierarchies reduce duplication (a "small-item" template can be inherited by many base objects)
+3. **Distribution:** Base objects with GUIDs can be fetched over the web and cached
+4. **Inheritance flexibility:** Templates reduce duplication (a "small-item" template is inherited by many base objects)
 5. **Runtime mutation:** Instances can change freely without affecting the base object blueprint
 
 ---
 
 ## 3. Objects Have FSM; Instances Know Their State
 
-Every object in the world is a **finite state machine (FSM)**. Base objects define the FSM blueprint—states, transitions, sensory descriptions per state, and timed events. Object instances track the current state. The engine is a **generic FSM executor**: it reads the FSM metadata from objects and executes state transitions without any object-specific code.
+Objects with behavior are **finite state machines (FSMs)**. Base objects define the FSM blueprint: states, transitions, sensory descriptions per state, and timed events. Object instances track the current state. The engine is a **generic FSM executor**: it reads the FSM metadata from objects and executes state transitions without any object-specific code.
 
 ### The FSM Architecture
 
 #### Base Objects: The FSM Blueprint
 
-Base objects authored in `src/meta/objects/*.lua` (and creatures in `src/meta/creatures/*.lua`) define the complete FSM for a class of objects:
+A base object declares its whole FSM inline, in one file:
 
 ```lua
--- src/meta/objects/candle.lua (FSM blueprint)
+-- objects/candle.lua (abridged)
 return {
     id = "candle",
-    name = "a tallow candle",
-    description = "An unlit tallow candle",
-    provides_tool = nil,
     casts_light = false,
-    mutations = {
-        light = {
-            requires_tool = "fire_source",
-            becomes = "candle-lit",
-            message = "The candle flares to life."
-        }
-    }
-}
 
--- src/meta/objects/candle-lit.lua (another FSM state)
-return {
-    id = "candle",
-    name = "a tallow candle",
-    description = "A lit tallow candle with a bright flame",
-    provides_tool = "fire_source",
-    casts_light = true,
-    mutations = {
-        extinguish = {
-            becomes = "candle",
-            message = "The flame gutters out."
-        }
-    }
+    initial_state = "unlit",
+    _state = "unlit",
+
+    states = {
+        unlit = { description = "A stubby tallow candle...", casts_light = false },
+        lit = {
+            description = "A tallow candle burns with a steady yellow flame...",
+            provides_tool = "fire_source",
+            casts_light = true,
+            timed_events = { { event = "transition", delay = 7200, to_state = "spent" } },
+        },
+        spent = { description = "Nothing but a black nub...", terminal = true },
+    },
+
+    transitions = {
+        { from = "unlit", to = "lit", verb = "light", requires_tool = "fire_source",
+          message = "The wick catches the flame..." },
+        { from = "lit", to = "spent", trigger = "auto", condition = "timer_expired" },
+    },
 }
 ```
 
-Each state file defines:
-- **Properties:** name, description, weight, capabilities (`provides_tool`, `casts_light`)
-- **Sensory descriptions:** what the player sees (description), hears (on_listen), feels (on_feel)
-- **Transitions:** the available state transitions as `mutations` (verb → next state)
-- **Timed events:** ambient messages that fire on intervals (clock chimes, dripping water)
+An FSM definition has:
+- **States:** properties applied while in that state (name, description, sensory text, capabilities)
+- **Transitions:** `from`, `to`, and the `verb` (or `trigger = "auto"`), with optional guards, `mutate` changes, and a `message`
+- **Timed events:** `timed_events` on a state schedule an automatic transition
 
 **The FSM is the authored, immutable part** — designed by game developers, stored in source code, and loaded once at startup.
 
 #### Object Instances: The Needle on the Record
 
-When a room loads, instances are created from base objects. Each instance has a `_state` field tracking the current FSM state:
+Each instance has a `_state` field tracking the current FSM state:
 
 ```lua
--- At room load time:
-instance_candle = {
-    id = "candle",
-    type_id = "992df7f3-...",
-    location = "nightstand.top",
-    _state = "candle",  -- <-- Which FSM state are we in?
-    
-    -- Runtime state (merged from current FSM state):
-    name = "a tallow candle",
-    description = "An unlit tallow candle",
-    provides_tool = nil,
-    casts_light = false,
-    mutations = { light = { ... } }
-}
+-- Before lighting:
+instance_candle._state = "unlit"
+instance_candle.casts_light = false
 
--- After player lights the candle:
-instance_candle._state = "candle-lit"
--- Properties updated from candle-lit state:
-instance_candle.description = "A lit tallow candle..."
+-- After the player lights the candle:
+instance_candle._state = "lit"
+-- Properties applied from the lit state:
 instance_candle.provides_tool = "fire_source"
 instance_candle.casts_light = true
-instance_candle.mutations = { extinguish = { ... } }
 ```
+
+On a transition the engine removes the old state's keys, applies the new state's keys, then applies the transition's `mutate` block. Base properties that no state defines persist untouched, as do location and contents.
 
 **The instance is the "needle on the record"** — the FSM defines the grooves (possible states and transitions), and the instance tracks which groove the needle is in right now.
 
@@ -433,41 +361,22 @@ The engine does NOT contain special-case code for individual object types. Inste
 
 1. **Player acts:** Types a command (e.g., "light the candle")
 2. **Handler dispatches:** Verb handler routes to the object
-3. **Engine reads FSM metadata:** Looks up `mutations.light` from the object's current state
+3. **Engine reads FSM metadata:** Finds a transition from the current state for that verb
 4. **Engine checks prerequisites:** Confirms the player has a `fire_source` tool
-5. **Engine executes transition:** Mutates the instance (swaps the `_state`, updates properties)
+5. **Engine executes transition:** `fsm.transition` applies the new state and restarts timers
 6. **Engine narrates:** Prints the transition message
 
-No special-case objects. A candle with 2 states, a wall clock with 24 states, and a door with 2 states all work identically from the engine's perspective.
+No special-case objects. A candle, a wall clock with 24 states, and a door all work identically from the engine's perspective.
 
-**Example: Generic LIGHT Handler**
+**Example: the generic shape of a verb handler**
 
 ```lua
-verb.LIGHT = function(ctx, target, tool)
-    -- 1. Resolve target object (generic, works for any lightable object)
-    local obj = registry:get(target)
-    
-    -- 2. Check if current state has a "light" transition (generic FSM query)
-    local transition = obj.mutations and obj.mutations.light
-    if not transition then
-        return false, target .. " can't be lit"
+for _, t in ipairs(fsm.get_transitions(obj)) do
+    if t.verb == "light" then
+        -- check t.requires_tool against the player's tools, then:
+        fsm.transition(registry, obj.id, t.to, context, "light")
+        print(t.message)
     end
-    
-    -- 3. Check prerequisites from the object's FSM metadata (generic)
-    if transition.requires_tool then
-        tool = inventory:find_by_capability(transition.requires_tool)
-        if not tool then
-            return false, "You need a " .. transition.requires_tool
-        end
-    end
-    
-    -- 4. Execute the transition (generic code rewrite)
-    -- Mutate the instance: _state → next state, properties updated
-    registry:mutate(target, transition.becomes)
-    
-    -- 5. Narrate (generic)
-    print(transition.message)
-    return true
 end
 ```
 
@@ -475,12 +384,12 @@ end
 
 Everything about an object in a given moment is determined by its current FSM state:
 
-- **What the player sees:** `description` (updated per state)
-- **What the player feels:** `on_feel` handler (per state)
-- **What the player hears:** `on_listen` handler and `timers` (per state)
+- **What the player sees:** `description` (per state)
+- **What the player feels:** `on_feel` (per state)
+- **What the player hears:** `on_listen` (per state)
 - **Object capabilities:** `provides_tool`, `casts_light` (per state)
-- **Available actions:** `mutations` table (per state) determines which verbs are valid
-- **Ambient behavior:** `timers` array fires timed events (per state)
+- **Available actions:** transitions whose `from` matches the current state
+- **Automatic behavior:** `timed_events` (per state)
 
 There are no flags like `is_lit = true` or `is_open = false`. **The entire object IS its current state.**
 
@@ -490,31 +399,22 @@ Transitions can be triggered two ways:
 
 **Verb-driven:** Player action triggers a transition.
 ```lua
-mutations.light = { becomes = "candle-lit", ... }
--- Player types "light candle" → handler finds mutations.light → executes
+{ from = "unlit", to = "lit", verb = "light", requires_tool = "fire_source" }
+-- Player types "light candle"
 ```
 
-**Timer-driven:** Engine's timer system triggers a transition.
+**Timer-driven:** A state's timer expires.
 ```lua
-timers = {
-    {
-        name = "auto_close",
-        interval = 30,
-        recurring = false,
-        on_fire = function(self)
-            -- Auto-transition: door-open → door
-            registry:mutate(self.id, "door")
-            print("The door swings shut.")
-        end
-    }
-}
+lit = { timed_events = { { event = "transition", delay = 30, to_state = "spent" } } }
+-- with a matching transition:
+{ from = "lit", to = "spent", trigger = "auto", condition = "timer_expired" }
 ```
 
 Both use the same FSM mechanism. The engine is agnostic about whether a state change came from player action or an internal timer.
 
 ### Why This Matters
 
-1. **Behavioral complexity without engine growth:** A candle that needs flint and steel to light, a door that locks itself after 1 minute, a clock that chimes on the hour — all work without engine changes. The complexity is **data** (FSM metadata), not code.
+1. **Behavioral complexity without engine growth:** A candle that needs a flame to light, a match that burns out, a clock that chimes on the hour — all work without engine changes. The complexity is **data** (FSM metadata), not code.
 
 2. **Composability:** Objects can have arbitrary state counts. A light switch has 2 states. A staircase might have 4 (normal, flooded, collapsed, under repair). A puzzle box might have 16. The engine treats them all identically.
 
@@ -528,382 +428,188 @@ Both use the same FSM mechanism. The engine is agnostic about whether a state ch
 
 ## 4. Composite Objects Encapsulate Inner Objects
 
-Complex game objects often consist of multiple components—a poison-bottle has a cork, a candle-holder has a candle, a nightstand has a drawer, a matchbox has matches. The architecture handles this through **composite objects**: a single `.lua` file that defines both the outer object and all its inner objects as nested Lua tables. Inner objects are not referenced by ID in separate files; they are defined **inline and encapsulated** in the parent object's file.
+Complex game objects often consist of multiple components: a poison bottle has a cork, a candle holder has a candle, a nightstand has a drawer. The architecture handles this through **composite objects**: a single `.lua` file that defines the outer object and its parts in a `parts` table. Parts are defined **inline and encapsulated** in the parent object's file.
 
 ### Encapsulation Pattern: One File, Multiple Objects
 
-A composite object is authored as a single `.lua` file containing:
+A composite object file contains:
 
 1. **The outer object:** The main entity (e.g., `poison-bottle`)
-2. **Inner object definitions:** Nested tables defining detachable components (e.g., the `cork`)
+2. **Part definitions:** Entries in `parts`, each with keywords, sensory text, and (if detachable) a `factory` function that builds the standalone object
+3. **`detach_part` / `reattach_part` transitions:** The parent's state change when a part comes off or goes back
 
-Example structure:
+Example (abridged from `poison-bottle.lua`):
 
 ```lua
--- src/meta/objects/poison-bottle.lua (ONE file)
 return {
     id = "poison-bottle",
-    name = "a poison bottle",
-    description = "A small glass bottle filled with iridescent liquid.",
-    contains = {
+
+    transitions = {
+        { from = "sealed", to = "open", verb = "detach_part", part_id = "cork",
+          message = "You twist and pull the cork free with a soft pop..." },
+    },
+
+    parts = {
         cork = {
-            id = "cork",
-            name = "a glass cork",
-            description = "A small glass stopper.",
-            type_id = "cork-guid",
-            -- cork has its own base object definition, FSM states, mutations
-            mutations = {
-                insert = { becomes = "poison-bottle", message = "You stopper the bottle." }
-            }
-        }
-    }
+            id = "poison-cork",
+            detachable = true,
+            keywords = {"cork", "cork stopper", "stopper"},
+            name = "a cork stopper",
+            on_feel = "Cork -- rough, slightly compressed, light as air.",
+            detach_verbs = {"pull", "remove", "uncork"},
+            factory = function(parent)
+                return { id = "poison-cork", name = "a cork stopper", --[[ ... ]] }
+            end,
+        },
+
+        label = { id = "poison-label", detachable = false, readable = true },
+    },
 }
 ```
+
+Non-detachable parts (the label) stay part of the parent but can be referred to by their own keywords.
 
 ### Inner Objects Become Independent on Detachment
 
-When an inner object is detached (e.g., the player removes the cork), the engine:
+When a part is detached (e.g., the player removes the cork), the engine:
 
-1. **Extracts the inner object** from the `contains` table
-2. **Registers it as a live instance** with its own mutable state and FSM
-3. **Gives it its own location** (e.g., on the floor, in inventory)
-4. **It becomes a full object** — no longer "part of" the bottle, now a standalone entity
+1. **Calls the part's `factory`** to build a new table
+2. **Registers it as a live instance** under its own id
+3. **Places it in the current room**
+4. **Applies the parent's `detach_part` transition**, so the parent's state reflects the missing part
 
-Example at runtime:
+The new object is a full object, a standalone entity no longer "part of" the parent.
 
-```lua
--- Before detachment:
-bottle = { id = "poison-bottle", contains = { cork = { ... } } }
+### Parts vs. Contents
 
--- Player removes the cork:
--- Engine extracts inner object, registers it
-bottle = { id = "poison-bottle", contains = {} }
-cork = { id = "cork", location = "nightstand.floor", _state = "cork", ... }
-```
+`parts` describes things built into an object. Things that are merely *placed in* a container, such as matches in a matchbox, are not parts: they are separate base objects nested under the container in the room file.
 
-### Why Encapsulation, Not Referential Composition
+### Examples
 
-The architecture does **not** use referential composition (e.g., "this bottle references cork.lua by ID"). Instead:
-
-- **All related objects are in one file** — authoring is streamlined. You design the bottle and its cork together.
-- **No ID cross-references** — simplifies loading and prevents orphaned objects.
-- **Inner objects have full definitions** — each inner object is a complete base object with its own GUID, FSM, mutations, and sensory descriptions.
-- **Extraction is transparent** — when an inner object detaches, it's no different from any other object instance in the registry.
-
-### Implemented Examples
-
-- **`poison-bottle.lua`** → contains `cork` (removable)
-- **`candle-holder.lua`** → contains `candle` (removable)
-- **`nightstand.lua`** → contains `drawer` (removable, lockable)
-- **`matchbox.lua`** → contains `matches` (consumable)
+- **`poison-bottle.lua`** → `cork` (removable)
+- **`candle-holder.lua`** → `candle` (removable, reattachable)
+- **`nightstand.lua`** → `drawer` (removable, reattachable)
 
 ### Why This Matters
 
-1. **Authoring clarity:** Complex objects are designed in one place. The bottle, its cork, and its cork's FSM all live in `poison-bottle.lua`.
-2. **Composability:** Multi-part objects don't require engine changes or special cases. The registry and mutation system handle extraction naturally.
-3. **Reusability:** Inner object definitions can be reused. Multiple bottles might contain the same cork definition.
-4. **State encapsulation:** The inner object's mutable state (whether it's inserted, removed, broken) is tracked independently once extracted.
-5. **Design ergonomics:** Developers think in terms of whole objects, not distributed ID references. Complex puzzles, containers, and multi-part tools are data, not code.
+1. **Authoring clarity:** Complex objects are designed in one place. The bottle and its cork live in `poison-bottle.lua`.
+2. **Composability:** Multi-part objects don't require special cases. Generic detach and reattach logic reads the metadata.
+3. **State encapsulation:** The detached part's mutable state is tracked independently.
+4. **Design ergonomics:** Developers think in terms of whole objects, not distributed ID references.
 
 ---
 
-## 5. Multiple Instances Per Base Object; Each Instance Has a Unique GUID
+## 5. Multiple Instances Per Base Object; Each Instance Has a Unique Identity
 
-The world often contains **many objects of the same type with independent state**. A matchbox holds 6 matches (all instances of the `match` base object). A bag contains 3 coins (all instances of the `coin` base object). A quiver holds 12 arrows. The architecture handles this through **instance multiplicity**: one base object definition can spawn many runtime instances, each with its own unique GUID, independent FSM state, mutation history, and timer state.
+The world often contains **many objects of the same type with independent state**. A matchbox holds seven matches, all instances of the `match` base object. A hallway has two torches and three portraits. The architecture handles this through **instance multiplicity**: one base object definition spawns many runtime instances, each with its own identity, FSM state, mutation history, and timers.
 
 ### The Problem: Multiple Identical Objects with Different States
 
-Consider a matchbox. It contains 6 matches. Without instancing:
+Consider a matchbox. Without instancing:
 
-- **Approach A:** Create 6 separate base objects: `match-1.lua`, `match-2.lua`, ..., `match-6.lua` — duplicate definitions, not scalable.
-- **Approach B:** Hard-code matchbox contents in object metadata — lacks flexibility, can't move matches independently, no true FSM state per match.
+- **Approach A:** Create separate base objects `match-1.lua`, `match-2.lua`, ... — duplicate definitions, not scalable.
+- **Approach B:** Hard-code matchbox contents in object metadata — lacks flexibility, matches can't move independently, no true FSM state per match.
 
-**Neither works.** The game needs a uniform, scalable system where one `match.lua` template produces many independent instances, each trackable and mutable.
+**Neither works.** One `match.lua` definition has to produce many independent instances, each trackable and mutable.
 
-### The Solution: Instance Multiplicity + GUIDs
+### The Solution: Instance Ids + Base GUIDs
 
-When a room loads and contains a matchbox, the engine:
+The room file lists each instance with its own `id` and the base object's GUID as `type_id`:
 
-1. **Creates the matchbox instance** from `matchbox.lua` base object, assigns instance GUID (e.g., `9a3f2e1d-...`)
-2. **Instantiates inner matches** from the `match.lua` base object **multiple times**, each with its own instance GUID:
-   - Match #1: `instance_guid = "8f2a1b4c-..."`, `_state = "unlit"`
-   - Match #2: `instance_guid = "7c9d3e2f-..."`, `_state = "unlit"`
-   - Match #3: `instance_guid = "6b4e1a9d-..."`, `_state = "lit"`
-   - Match #4: `instance_guid = "5a3d8c2e-..."`, `_state = "spent"`
-   - Match #5: `instance_guid = "4f9b2d1e-..."`, `_state = "unlit"`
-   - Match #6: `instance_guid = "3e8a7c9d-..."`, `_state = "unlit"`
+```lua
+{ id = "matchbox", type_id = "{guid-matchbox}",
+    contents = {
+        { id = "match-1", type_id = "{guid-match}" },
+        { id = "match-2", type_id = "{guid-match}" },
+        { id = "match-3", type_id = "{guid-match}" },
+    },
+}
+```
 
-Each match:
-- Derives from the same `match` base object definition
-- Has its own **instance GUID** (runtime identifier, not the base object GUID)
-- Tracks its own **FSM state** (`_state`)
-- Can have its own **timers** (a lit match has a burn timer; spent match has none)
-- Can be manipulated independently (remove match #3, keep the others)
+At load time the engine deep-copies the base object for each entry and registers it under the instance `id`.
 
-### Instance GUID vs Base Object GUID
+### Instance Id vs Base Object GUID
 
-**Base Object GUID:** The identifier for the source template.
-- Example: `match` base object GUID = `550e8400-e29b-41d4-a716-446655440000`
-- Stored in source code: `return { id = "match", type_id = "550e8400-...", ... }`
-- Used for: Distribution, caching, version tracking
-- **Not** used for runtime disambiguation
+**Base object GUID (`guid` in the object file, `type_id` on instances):** identifies the definition. Used to resolve room instances and to fetch definitions over the web.
 
-**Instance GUID:** The runtime identifier assigned when an instance is created.
-- Example: Match #3 instance GUID = `6b4e1a9d-88f2-4c7a-9b1e-2a3d4e5f6g7h`
-- Generated at room load time: `registry:create_instance("match", parent_id, position)`
-- Used for: Querying, referencing, disambiguating multiple instances
-- The engine uses instance GUIDs to answer: "Which specific match do you mean?"
+**Instance `id`:** identifies one object at runtime. The registry is keyed by it, containment lists hold it, and it stays the same when the object is mutated. Ids must be unique across the loaded world. Objects created during play (spawns, detached parts) get a numeric suffix if the id is taken.
 
 ### Player-Facing Disambiguation
 
-When the player types "get match" and there are 6 matches in the matchbox, the parser must disambiguate. The system provides multiple layers:
-
-1. **Sensory description per state:** "a lit match" vs "a spent match" — the engine can distinguish matches by their state.
-2. **Ordinal reference:** "get the third match" or "get the first unlit match"
-3. **Adjective-based selection:** "get the burning match" (FSM state = `lit`) vs "get the fresh match" (FSM state = `unlit`)
-4. **Instance GUID as last resort:** If ambiguity persists, the engine internally uses instance GUID to track which specific object was referenced.
-
-Example:
-```
-> get match
-Which match do you mean?
-  1. a lit match
-  2. a spent match
-  3. an unlit match
-  ...
-```
-
-Or, with smarter parsing:
-```
-> get lit match
-You take the lit match.
-```
-
-### Container Scalability Pattern
-
-The instancing system enables containers of arbitrary size:
-
-- **Matchbox:** Contains 6 match instances, all `match` base object
-- **Coin purse:** Contains 15 coin instances, all `coin` base object
-- **Quiver:** Contains 12 arrow instances, all `arrow` base object
-- **Treasure chest:** Contains 50 item instances of mixed types (coins, gems, rings, scrolls)
-
-Containers are defined as composite objects (Principle 4) with `contains` fields. The inner objects can be instantiated multiple times:
-
-```lua
--- src/meta/objects/matchbox.lua
-return {
-    id = "matchbox",
-    name = "a wooden matchbox",
-    description = "A small box filled with wooden matches.",
-    contains = {
-        matches = {
-            {
-                id = "match",
-                name = "a match",
-                type_id = "match-guid",
-                _state = "unlit"
-            },
-            {
-                id = "match",
-                name = "a match",
-                type_id = "match-guid",
-                _state = "unlit"
-            },
-            {
-                id = "match",
-                name = "a match",
-                type_id = "match-guid",
-                _state = "lit"
-            },
-            -- ... up to 6 matches
-        }
-    }
-}
-```
-
-At runtime, each match gets its own instance GUID. The engine tracks the array index and instance GUID. When a match is extracted, it's removed from the `contains` array and registered as a standalone object in the registry.
+When several objects match a noun, the parser uses state and adjectives ("lit match") and recent context, and asks "Which do you mean: ...?" when it cannot choose.
 
 ### Independent State & Timers
 
-Each instance maintains its own mutable state:
-
-```lua
--- Match #3 (instance GUID: 6b4e1a9d-...)
-match_instance_3 = {
-    id = "match",
-    type_id = "550e8400-...",
-    instance_guid = "6b4e1a9d-...",
-    location = "matchbox-9a3f2e1d-...",
-    _state = "lit",
-    description = "A lit match with a bright flame",
-    provides_tool = "fire_source",
-    casts_light = true,
-    timers = {
-        {
-            name = "burn_out",
-            interval = 120,     -- Burns for 120 ticks
-            recurring = false,
-            on_fire = function(self)
-                registry:mutate(self.instance_guid, "match-spent")
-            end
-        }
-    }
-}
-
--- Match #4 (instance GUID: 5a3d8c2e-...)
-match_instance_4 = {
-    id = "match",
-    type_id = "550e8400-...",
-    instance_guid = "5a3d8c2e-...",
-    location = "matchbox-9a3f2e1d-...",
-    _state = "spent",
-    description = "A spent match, blackened and useless",
-    provides_tool = nil,
-    casts_light = false,
-    timers = {}     -- No timers; it's already spent
-}
-```
-
-Lighting match #3 does **not** affect match #4. Timer events are instance-specific. Each instance ticks independently.
-
-### The Generic Instancing Algorithm
-
-When a composite object with multiple inner instances is loaded:
-
-1. **Parse the composite object** (e.g., `matchbox.lua`)
-2. **Iterate the `contains` array** (or nested table of instances)
-3. **For each inner instance:**
-   - Assign a unique instance GUID: `uuid.generate()`
-   - Record the parent relationship: `instance.parent_id = matchbox_guid`
-   - Record position/index: `instance.location = matchbox_guid` (inside container)
-   - Register in the object registry under instance GUID
-   - Initialize FSM state from `_state` field
-   - Initialize timers from `timers` array
-
-4. **Store parent-child relationship** in a mapping table:
-   ```lua
-   registry.containment[matchbox_guid] = {
-       [1] = { instance_guid = "8f2a1b4c-...", object_id = "match" },
-       [2] = { instance_guid = "7c9d3e2f-...", object_id = "match" },
-       ...
-   }
-   ```
-
-5. **On extraction** (player removes a match):
-   - Remove from parent's `contains` array
-   - Update instance location: `instance.location = player.location`
-   - Update containment mapping: remove from parent, add to player inventory
+Each instance maintains its own mutable state. Lighting `match-3` does **not** affect `match-4`, and FSM timers are tracked per instance id, so each burns down independently.
 
 ### Why This Matters
 
-1. **Scalability:** A matchbox can hold 1, 6, 100, or 1000 matches — all instances of the same base object. The engine scales linearly.
+1. **Scalability:** A container can hold 1, 7, or 100 matches — all instances of the same base object. The engine scales linearly.
 2. **Memory efficiency:** One `match.lua` definition serves many instances. No code duplication.
 3. **State independence:** Each match's FSM state, timers, and properties are independent. Lighting one doesn't burn all.
 4. **Player agency:** Players can pick individual matches, move them between containers, light some and leave others. The engine tracks every instance.
 5. **Design flexibility:** Containers (bags, boxes, quivers, chests) are generic. The instancing system handles any multiplicity.
-6. **Debugging clarity:** Every instance has a GUID. The engine can log: "Match instance 6b4e1a9d-... transitioned from lit → spent at tick 450."
+6. **Debugging clarity:** Every instance has its own id, so logs name the exact object that changed.
 
 ---
 
 ## 6. Objects Exist in Sensory Space; State Determines Perception
 
-Every object in the world is **perceivable through multiple senses**. When the player interacts with an object, the engine doesn't say "you can't perceive that" — it says "**here's what you perceive given this sense and this object's current state.**" The fundamental insight is that **FSM state drives sensory output**. The same candle in the `lit` state and `unlit` state return entirely different sensory descriptions across all channels: sight, touch, sound, and smell.
+Every object in the world is **perceivable through multiple senses**. When the player interacts with an object, the engine answers with **what you perceive given this sense and this object's current state.** The fundamental insight is that **FSM state drives sensory output**: the same candle returns different descriptions when lit and unlit, across sight, touch, sound, and smell.
 
 ### The Multi-Sensory Model
 
-The engine supports five primary perception verbs, each querying the object's current state:
+The engine supports five perception senses, each reading the object's current properties:
 
-- **LOOK / EXAMINE** — Visual description: "What does this look like?"
-- **FEEL** — Tactile description: "What does this feel like when touched?"
-- **SMELL** — Olfactory description: "What odor does this emit?"
-- **LISTEN** — Auditory description: "What sound does this make?"
-- **TASTE** — Gustatory description (for edibles/drinkables): "What flavor is this?"
+- **LOOK / EXAMINE** — Visual description (needs light)
+- **FEEL** — Tactile description; the primary sense in darkness, so every object declares `on_feel`
+- **SMELL** — What odor this emits
+- **LISTEN** — What sound this makes
+- **TASTE** — What flavor this is (and whether tasting is dangerous)
 
-Each verb maps to a sensory key in the object's FSM state metadata. The engine reads the state-specific sensory data and returns it to the player. There is no hard-coded "fire smells" logic — the candle's `lit` state **declares** its smell.
+There is no hard-coded "fire smells" logic. The candle's `lit` state **declares** its smell.
 
 ### State-Driven Sensory Descriptions
 
-Each FSM state can override sensory descriptions. A candle provides the clearest example:
+Each FSM state can override sensory descriptions. The candle shows this:
 
-**Unlit candle (`candle-unlit` state):**
 ```lua
-_state = "unlit",
-description = "A white tapered candle, unlit.",
-on_feel = "The wax is cool and hardened, smooth to the touch.",
-on_smell = "A faint trace of old smoke clings to the wick.",
-on_listen = nil,  -- No sound
-on_taste = nil,   -- Not edible
-room_presence = "An unlit candle rests on the nightstand."
+states = {
+    unlit = {
+        on_feel = "A smooth wax cylinder, slightly greasy. It tapers to a blackened wick at the top.",
+        on_smell = "Faintly waxy -- old tallow and a memory of smoke.",
+        on_listen = "Silent. Wax and wick.",
+    },
+    lit = {
+        on_feel = "Warm wax, softening near the flame. Careful -- it's hot.",
+        on_smell = "Burning wick and melting tallow. Thin smoke curls upward, acrid and animal.",
+        on_listen = "A gentle crackling, and the soft hiss of melting wax.",
+        room_presence = "A candle burns with a warm amber glow.",
+    },
+    spent = {
+        on_feel = "A hard nub of carbon in a pool of hardened wax. Dead.",
+        on_smell = "The ghost of burnt tallow. Nothing more.",
+    },
+}
 ```
 
-**Lit candle (`candle-lit` state):**
-```lua
-_state = "lit",
-description = "A candle burns brightly, flame dancing.",
-on_feel = "Heat radiates from the flame. The wax near the top is warm, almost hot.",
-on_smell = "Melting beeswax mixed with woodsmoke fills the air.",
-on_listen = "A faint crackle comes from the burning wick.",
-on_taste = nil,
-room_presence = "A candle flickers on the nightstand, casting dancing shadows."
-```
+When the player types "feel candle" while the candle is `lit`, they get the `lit` text. After it burns out, the same command returns the `spent` text.
 
-**Spent candle (`candle-spent` state):**
-```lua
-_state = "spent",
-description = "A candle burned down to a stub, useless.",
-on_feel = "Cold hardened wax; the wick is black and brittle.",
-on_smell = "The sharp, acrid smell of burnt wax and soot.",
-on_listen = nil,
-on_taste = nil,
-room_presence = "A burned-out candle stub sits on the nightstand."
-```
+### How Overrides Layer
 
-When a player executes "feel candle" and the candle is `lit`, the engine reads the `lit` state's `on_feel` field and returns it. When the state transitions to `spent`, the same "feel candle" command returns a completely different tactile description.
-
-### The Critical Insight: Stats Override Base Descriptions
-
-As Wayne noted: **"Stats might override a sense, like a burning candle."** The sensory system respects hierarchical overrides:
-
-1. **Base object sensory data** (fallback defaults, defined in base object)
-2. **State-specific sensory data** (override if FSM state declares it)
-3. **Environmental modifiers** (light level, temperature, weather affect perception)
-4. **Player stat modifiers** (future: a blind player has no visual perception; a deaf player has no auditory perception)
-
-Example: A candle in `lit` state is perceivable through **all** senses. But if the player is blind (future mechanic), the LOOK/EXAMINE verbs still work — they return *alternative* sensory fallbacks (touch, smell, sound). The engine never says "you can't look at that." It says "you're blind, but here's what you can touch/smell/hear."
+1. **Base object sensory data** (defaults, defined on the object)
+2. **State-specific sensory data** (override while that state is current)
+3. **Environmental conditions** (darkness blocks sight)
 
 ### No Hardcoded Perception; No Object-Specific Code
 
-The engine contains **no object-specific perception logic**. There is no line in the codebase that says "fire smells like smoke" or "water is wet" or "bells make sound." Instead:
+The engine contains **no object-specific perception logic**. Nothing in it says "fire smells like smoke" or "bells make sound." Each handler is generic: it reads `description`, `on_feel`, `on_smell`, `on_listen`, or `on_taste` from the object and displays it. Sensory fields can also be functions of the object, so a lantern's `on_feel` can describe its fuel level.
 
-- The **LOOK handler** is generic: "Read the target's `description` field for its current state. Display it."
-- The **FEEL handler** is generic: "Read the target's `on_feel` field for its current state. Display it."
-- The **SMELL handler** is generic: "Read the target's `on_smell` field for its current state. Display it."
-- The **LISTEN handler** is generic: "Read the target's `on_listen` field for its current state. Display it."
-
-Each object **owns** its sensory descriptions in its `.lua` metadata. The engine just reads and displays. This is the power of the data-driven architecture: new sensory behaviors require no engine changes.
+Each object **owns** its sensory descriptions in its `.lua` metadata, so new sensory behavior requires no engine changes.
 
 ### Environmental Conditions & Sensory Filters
 
-Environmental conditions act as **sensory filters**, not object properties:
-
-- **Darkness** blocks visual perception (LOOK returns "It is too dark to see") but does NOT block touch, smell, or sound.
-- **Silence** (future mechanic) blocks auditory perception but not other senses.
-- **Odorless air** (future mechanic) blocks smell but not other senses.
-
-The light system, for example, is implemented as a **filter applied during verb handling**, not as a property of the object:
-
-```lua
--- Generic LOOK handler
-function handle_look(target_obj)
-    if not is_lit(target_obj.location) then
-        return "It is too dark to see anything."
-    end
-    return target_obj[target_obj._state .. ".description"]
-end
-```
-
-The candle doesn't have a `brightness` property. The room has a **light state**. When the candle is `lit`, it affects the room's light state. When the player issues LOOK, the engine checks room lighting and decides whether to grant visual perception.
+Darkness acts as a **sensory filter**, not an object property: it blocks sight but not touch, smell, hearing, or taste. The filter is applied during verb handling: LOOK checks the room's light level first, and a lit candle (`casts_light = true`) raises it. The candle has no "brightness seen by the player" logic of its own.
 
 ### Linking to Principle #3: State Determines Everything
 
@@ -916,69 +622,40 @@ The two principles are unified under a single truth: **The world is not static. 
 
 ### Why This Matters
 
-1. **Multi-sensory engagement:** Players don't just see the world; they feel, smell, hear, and (occasionally) taste it. A text adventure becomes a **sensory experience**, not a visual-only game.
-2. **Accessibility foundation:** Blind players (future) can fully experience the world through non-visual senses. The architecture supports this from the ground up.
-3. **Immersion:** When players interact with objects, they receive **state-appropriate sensory feedback**. A candle doesn't "look" lit while "feeling" cold. All senses reflect the current state.
-4. **Designer freedom:** Content creators don't edit engine code to add new sensory behaviors. They edit object metadata (`.lua` files). New object types are pure content, no engineering required.
-5. **Composability:** Sensory descriptions can reference object properties dynamically. A lantern's `on_feel` can read its fuel level: "The lamp is warm; it feels full." State-driven descriptions enable context-aware messaging.
-6. **Debugging clarity:** Every perception query is logged. The engine tracks which sense was used, which state was active, and what description was returned. Sensory bugs are easy to trace.
+1. **Multi-sensory engagement:** Players don't just see the world; they feel, smell, hear, and (occasionally) taste it.
+2. **Playable in the dark:** Non-visual senses carry the game when there is no light.
+3. **Immersion:** A candle doesn't look lit while feeling cold. All senses reflect the current state.
+4. **Designer freedom:** Content creators edit object metadata, not engine code.
+5. **Composability:** State-driven and function-valued descriptions enable context-aware messaging.
 
 ---
 
 ## 7. Objects Exist in Spatial Relationships
 
-Objects don't just exist in a room — **they exist relative to other objects**. A bed sits ON a rug. A rug COVERS a trap door. A candle holder sits ON a nightstand. A key is INSIDE a drawer. These relationships are **first-class metadata**, not derived from container hierarchies or hardcoded physics engines.
+Objects don't just exist in a room — **they exist relative to other objects**. A bed sits ON a rug. A rug COVERS a trap door. A candle holder sits ON a nightstand. A match is INSIDE a matchbox. These relationships are **first-class metadata**, not hardcoded puzzle logic.
 
 ### The Spatial Graph Model
 
-The game world is not a flat list of objects. It's a **spatial graph** where each object may declare its position relative to other objects. The engine traverses this graph to determine:
+The game world is not a flat list of objects. It's a **spatial graph** where each object may declare its position relative to other objects. The engine reads these relationships to determine:
 
-- **Visibility:** Is an object perceivable? (It's invisible if covered by another object)
-- **Accessibility:** Can an object be interacted with? (A drawer's contents are inaccessible until opened)
-- **Movement consequences:** When you push or move an object, what's revealed or hidden?
+- **Visibility:** Is an object perceivable? (A trap door under a rug is hidden)
+- **Accessibility:** Can an object be interacted with? (A closed drawer's contents are inaccessible)
+- **Movement consequences:** When you push or move an object, what's revealed or blocked?
 
-Spatial relationships are declared in `.lua` metadata using relationship fields:
+Relationships are declared in object metadata:
 
 ```lua
--- rug.lua
+-- bed.lua (abridged)
+{ id = "bed", movable = true, resting_on = "rug" }
+
+-- rug.lua (abridged)
 {
     id = "rug",
-    name = "A Persian rug",
-    resting_on = "bed",           -- This rug sits ON the bed
+    movable = true,
+    covering = {"bedroom-cellar-trapdoor-down"},
     surfaces = {
-        top = { capacity = 5, objects = { "candle_holder" } },
+        underneath = { capacity = 3, accessible = false, contents = {} },
     },
-    -- When moved, the rug may reveal what's beneath it
-    on_move = function(self, direction)
-        if self.covering then
-            return "You move the rug, revealing " .. self.covering .. " beneath!"
-        end
-    end,
-    mutations = {
-        move = { becomes = "rug", message = "You shift the rug." }
-    }
-}
-
--- trap_door.lua
-{
-    id = "trap_door",
-    name = "A hidden trap door",
-    covering_by = "rug",           -- This trap door is covered BY the rug
-    accessible = false,            -- Can't open while covered
-    on_uncover = function(self)
-        self.accessible = true
-        return "The trap door is now visible!"
-    end
-}
-
--- nightstand.lua
-{
-    id = "nightstand",
-    name = "A wooden nightstand",
-    surfaces = {
-        top = { capacity = 3, objects = { "candle_holder" } },
-        inside = { capacity = 5, accessible = false, objects = { "key" } }  -- drawer not yet opened
-    }
 }
 ```
 
@@ -987,83 +664,58 @@ Spatial relationships are declared in `.lua` metadata using relationship fields:
 The engine does **not hardcode** "beds go on rugs" or "rugs cover trap doors." Instead:
 
 - Each object **declares** its spatial position in `.lua` metadata
-- Relationship fields: `resting_on`, `covering`, `covered_by`, `surfaces`
+- Relationship fields: `resting_on`, `covering`, `surfaces`
 - The engine reads these declarations and enforces the spatial graph
-- No engine code changes needed to create new spatial scenarios
+- No engine code changes are needed to create new spatial scenarios
 
 ### Engine Traversal: Graph Resolution
 
-When a player interacts with an object, the engine **resolves the spatial graph**:
+When a player moves an object, the engine resolves the graph:
 
-1. **Visibility check:** Is the target covered? Traverse `covering` relationships. If covered, return "It's hidden under X."
-2. **Accessibility check:** Is the target accessible? Check `accessible` flag and parent objects. A drawer's contents are inaccessible until `container.inside.accessible = true`.
-3. **Movement resolution:** When an object is moved/pushed/lifted, traverse reverse relationships. Push the bed → check what's on it (rug) → move rug → check what's beneath it (trap door).
+1. **Blocked?** If another object in the room is `resting_on` the target and hasn't been moved, the move is refused.
+2. **Move:** The object is marked moved, its `resting_on` link is cleared, and its move message prints.
+3. **Reveal:** The `underneath` surface becomes accessible and its items drop to the floor; each object in `covering` leaves its hidden state.
 
-Example: Player "move rug"
-
-```
-1. Engine looks up "rug" → finds resting_on = "bed" (position context)
-2. Checks cover status → rug is covering "trap_door"
-3. Executes move → trap_door.accessible = true, trap_door becomes visible
-4. Returns: "You move the rug, revealing a trap door beneath!"
-```
+See [spatial-relationships.md](spatial-relationships.md).
 
 ### Surfaces as Typed Containers
 
 Objects can have **multiple surfaces**, each with distinct properties:
 
 ```lua
-nightstand = {
-    surfaces = {
-        top = { 
-            capacity = 3, 
-            weight_capacity = 10, 
-            accessible = true,
-            objects = {}
-        },
-        inside = { 
-            capacity = 5, 
-            weight_capacity = 15, 
-            accessible = false,  -- Locked until drawer is opened
-            objects = { "key", "letter" }
-        }
-    }
+surfaces = {
+    top    = { capacity = 3, weight_capacity = 10, accessible = true,  contents = {} },
+    inside = { capacity = 5, weight_capacity = 15, accessible = false, contents = {} },
 }
 ```
 
-- **`top` surface:** Always accessible. Items can be placed/taken freely.
-- **`inside` surface:** Locked until `accessible = true` (e.g., after "open drawer").
+- **`top` surface:** Items can be placed and taken freely.
+- **`inside` surface:** Locked until `accessible = true`, typically set by an `open` state.
 - Each surface has independent capacity, weight limits, and item size restrictions.
 
 ### Movement Verbs Interact with Spatial Position
 
 Verbs like PUSH, PULL, MOVE, SHIFT, and LIFT manipulate spatial relationships:
 
-- **PUSH BED:** Engine checks for objects `resting_on = "bed"`. If rug is there, bed can't move. Or: push succeeds, and rug slides with it. (Game design choice per object.)
-- **MOVE RUG:** Engine checks `covering` list. Rug moves → trap door is uncovered → trap door becomes visible.
-- **LIFT CANDLE HOLDER:** Engine checks what surface it's on. If on `top`, lifts freely. If inside a drawer (inside surface), check if drawer is open.
+- **PUSH BED:** The bed moves off the rug.
+- **MOVE RUG:** Refused while the bed still rests on it. Afterwards the trap door is uncovered.
 
-### Already Demonstrated: The Bedroom Puzzle
+### Example: The Bedroom Puzzle
 
-The current game demonstrates this principle in action:
+1. Player enters the bedroom → sees a bed and a rug
+2. "PUSH BED" → the bed moves off the rug
+3. "MOVE RUG" → the rug moves, revealing the brass key and the trap door
+4. "OPEN TRAP DOOR" → opens the way to the cellar
 
-1. Player enters bedroom → sees bed, sees rug on floor
-2. "PUSH BED" → Bed moves, rug stays visible (design choice)
-3. "MOVE RUG" → Rug is moved, trap door revealed beneath
-4. "EXAMINE TRAP DOOR" → Now visible and perceivable
-5. "OPEN TRAP DOOR" → Opens, revealing cellar entrance
-
-Each step is driven by spatial relationship resolution, not hardcoded puzzle logic. The engine doesn't know about "bedroom puzzle." It knows about spatial graphs.
+Each step is driven by spatial metadata, not hardcoded puzzle logic. The engine doesn't know about a "bedroom puzzle"; it knows about spatial relationships.
 
 ### Why This Matters
 
 1. **Compositional puzzle design:** Complex environments are built by declaring spatial relationships. No engine code per puzzle.
-2. **Visibility is spatial:** Objects are invisible when covered/inside/locked, not because of `visible = false` flags. Perception derives from position.
-3. **Player agency:** Moving/pushing/lifting objects has **causal effects** on the world. It's not just flavor — it reshapes accessibility.
-4. **Scalability:** Any object can participate in spatial graphs. A book on a shelf, a ring in a chest, a portrait on a wall — all follow the same spatial model.
-5. **Debuggability:** Spatial relationships are traceable. "Why can't I see the trap door?" → "It's covered by the rug." Engine can report this clearly.
-
----
+2. **Visibility is spatial:** What can be perceived follows from where things are.
+3. **Player agency:** Moving objects has **causal effects** on the world. It reshapes accessibility.
+4. **Scalability:** Any object can participate. A book on a shelf, a ring in a chest, a portrait on a wall — all follow the same model.
+5. **Debuggability:** Spatial relationships are traceable. "Why can't I reach the trap door?" → "It's covered by the rug."
 
 ---
 
@@ -1081,7 +733,7 @@ The engine is a **generic state machine executor** with zero knowledge of specif
 1. Load object metadata as Lua tables
 2. Execute FSM transitions when triggered (apply state, apply mutations, fire callbacks)
 3. Tick timers and fire auto-transitions when they expire
-4. Never contain object-specific logic — no `if obj.id == "candle"` anywhere in engine code
+4. Never contain object-specific logic — no `if obj.id == "candle"` in engine code
 
 **FSM transitions can mutate ANY property on an object instance.** Through the `mutate` field, transitions declare arbitrary property changes: direct values (`weight = 0.5`), computed values (`weight = function(cur) return cur - 0.05 end`), and list operations (`keywords = { add = "stub", remove = "tall" }`). The engine applies these generically without understanding what the properties mean.
 
@@ -1103,143 +755,104 @@ This principle is the architectural complement to Principle 1 (Code-Derived Muta
 
 - **Harel Statecharts (1987):** Hierarchical state machines with orthogonal regions — our FSM model is a flat specialization of this
 - **Entity-Component-System (ECS):** Components are data bags; systems are generic processors. Our objects are entities with inline component data; the FSM engine is the system.
-- **Dwarf Fortress (2006–present):** Property-bag material/object system where the simulation engine has no concept of named object types — it operates on physical properties. This is our direct architectural reference model per Wayne's directive (D-DF-ARCHITECTURE).
+- **Dwarf Fortress (2006–present):** Property-bag material/object system where the simulation engine has no concept of named object types — it operates on physical properties. This is our direct architectural reference model (D-DF-ARCHITECTURE).
 
 ---
 
 ## 9. Material Consistency
 
-**Every object MUST derive its physical behavior from a material in the material registry.** Objects do not hard-code fragility, flammability, hardness, or weight. Instead, they declare a `material` property that references an entry in `src/engine/materials/init.lua`. The engine resolves all physical properties from that material definition at runtime.
+**Every object MUST derive its physical behavior from a material in the material registry.** Objects do not hard-code fragility, flammability, or hardness. Instead, they declare a `material` property that names a registry entry, and the engine reads physical properties from that definition at runtime.
 
 ### The Material Registry
 
-The material registry (`src/engine/materials/init.lua`) is the single source of truth for physical properties:
+Each material is one file in `src/meta/materials/`. `src/engine/materials/init.lua` loads them all into the registry, keyed by name:
 
 ```lua
-materials.registry = {
-    wax = {
-        density = 900,
-        melting_point = 60,
-        ignition_point = 230,
-        hardness = 2,
-        flexibility = 0.8,
-        absorbency = 0.0,
-        opacity = 0.6,
-        flammability = 0.7,
-        conductivity = 0.0,
-        fragility = 0.3,
-        value = 1,
-    },
-    wood = {
-        density = 600,
-        melting_point = nil,
-        ignition_point = 300,
-        hardness = 4,
-        flexibility = 0.2,
-        absorbency = 0.3,
-        opacity = 1.0,
-        flammability = 0.5,
-        conductivity = 0.0,
-        fragility = 0.2,
-        value = 3,
-    },
-    -- ... more materials
+-- src/meta/materials/wood.lua
+return {
+    guid = "{...}",
+    name = "wood",
+    density = 600,
+    melting_point = nil,
+    ignition_point = 300,
+    hardness = 4,
+    flexibility = 0.2,
+    absorbency = 0.3,
+    opacity = 1.0,
+    flammability = 0.5,
+    conductivity = 0.0,
+    fragility = 0.2,
+    value = 3,
 }
 ```
 
 Each material defines:
-- **density** — mass per volume (kg/m³); affects weight calculations
+- **density** — mass per volume (kg/m³)
 - **melting_point / ignition_point** — temperature thresholds for physical transitions
-- **hardness** — resistance to deformation (1-10 Mohs-inspired scale)
-- **flexibility** — ability to bend without breaking (0.0–1.0 normalized)
+- **hardness** — resistance to deformation (Mohs-inspired scale)
+- **flexibility** — ability to bend without breaking (0.0–1.0)
 - **absorbency** — capacity to absorb liquids (0.0–1.0)
 - **opacity** — light transmission (0.0 = transparent, 1.0 = opaque)
 - **flammability** — propensity to burn (0.0–1.0)
 - **conductivity** — heat/electricity transfer (0.0–1.0)
 - **fragility** — likelihood to break under impact (0.0–1.0)
-- **value** — economic multiplier for crafting/commerce (1–100)
+- **value** — economic multiplier for crafting/commerce
 
 ### Object → Material Binding
 
 Objects declare their material in the base object definition:
 
 ```lua
--- candle.lua
 return {
     id = "candle",
-    material = "wax",      -- Binds this object to wax properties
-    name = "a white candle",
-    description = "A tapered candle, waiting to be lit.",
-    -- Fragility, flammability, weight etc. are all derived from wax material
-}
-
--- wooden-chair.lua
-return {
-    id = "wooden-chair",
-    material = "wood",     -- Binds to wood properties
-    name = "a wooden chair",
-    -- Hardness, flexibility, etc. derived from wood
+    material = "wax",   -- Binds this object to wax properties
+    name = "a tallow candle",
 }
 ```
 
 ### Runtime Property Resolution
 
-When the engine needs a physical property (e.g., "is this object fragile?"), it resolves it as follows:
+When the engine needs a physical property (e.g., "will this break?"), it:
 
-1. **Look up the object's material:** `obj.material` (e.g., `"wax"`)
-2. **Fetch material properties:** `materials.get("wax")`
-3. **Use the property:** Apply fragility, flammability, hardness, etc. in gameplay logic
-4. **No hard-coded fallbacks:** Every object MUST have a valid material
-
-Example in engine logic:
+1. **Looks up the object's material:** `obj.material`
+2. **Fetches the material:** `materials.get(obj.material)`
+3. **Uses the property** in generic gameplay logic
 
 ```lua
-local obj = registry:get(obj_id)
-local mat = materials.get(obj.material)
-
-if mat.fragility > 0.7 then
-    -- Object is fragile; handle breaking on impact
+local mat = obj.material and materials.get(obj.material)
+local flammability = mat and mat.flammability or 0
+if obj.flammable or flammability >= BURN_THRESHOLD then
+    -- can be burned
 end
-
-if mat.flammability > 0.5 and is_burning then
-    -- Object ignites easily; apply fire damage
-end
-
-local weight = mat.density * obj.volume
--- Weight is derived from material density
 ```
+
+Material properties drive burning and fire spread, breakage on impact, armor protection, and combat damage. Size and weight are authored on each object.
 
 ### The Exception: Instance Overrides
 
-**Object instances CAN override material properties when needed**, but this is the exception, not the rule. The material provides defaults; the instance override is the override.
+A room instance can pick a different material, or set object-level flags, through `overrides`:
 
 ```lua
--- Instance in a room, overriding the wax fragility
-{
-    id = "candle-special",
-    type_id = "{guid-candle}",
-    material = "wax",
-    fragility_override = 0.1,  -- This specific candle is reinforced
-}
+{ id = "candle-special", type_id = "{guid-candle}",
+  overrides = { material = "tallow" } }
 ```
 
-Instance overrides are documented explicitly so they're visible during debugging. They should be rare and purposeful (e.g., a magically hardened candle, a weighted toy arrow that doesn't break).
+Overrides should be rare and purposeful.
 
 ### Why This Matters
 
-1. **Consistency:** Two wax objects always have the same physical properties unless explicitly overridden. No secret sauce or balance tweaks hidden in code.
-2. **Content-driven:** Adding new materials or adjusting existing ones requires zero engine changes. A designer can balance wood vs. stone by editing the registry.
-3. **Scalability:** New object types inherit physical behavior from their material automatically. Creating 50 wooden objects doesn't require 50 separate fragility definitions.
-4. **Debuggability:** Physical behavior is traceable. "Why does this burn?" → Look up the material, check flammability. Clear causality.
-5. **Simulation integrity:** The entire game world operates under consistent physical rules. A wax candle in room A has identical properties to a wax candle in room B (unless instance-overridden).
-6. **Reusability:** Multiple object types can share the same material (e.g., "wood" applies to chairs, doors, arrows, bows, etc.).
+1. **Consistency:** Two objects of the same material behave the same way. No balance tweaks hidden in code.
+2. **Content-driven:** Adding or adjusting a material is a data change, not an engine change.
+3. **Scalability:** New object types inherit physical behavior from their material automatically. 50 wooden objects don't need 50 fragility definitions.
+4. **Debuggability:** "Why does this burn?" → Look up the material, check flammability.
+5. **Simulation integrity:** The whole game world operates under consistent physical rules.
+6. **Reusability:** Many object types share one material (e.g., "wood" applies to chairs, doors, arrows, bows).
 
 ### Design Consequences
 
-1. **Material declaration is mandatory:** If an object has no `material` property, the engine errors at load time.
-2. **Material must exist in the registry:** References to unknown materials fail validation.
-3. **Material properties are immutable per material:** The registry is the single source of truth; individual objects don't redefine material properties.
-4. **Override-driven tuning:** If an object needs different properties than its material provides, use an instance override, not a code change.
-5. **Future: Composite materials:** Multi-part objects can declare different materials for different parts (e.g., a wooden hilt with an iron blade).
+1. **Material declaration is mandatory** for every object.
+2. **The material must exist in the registry.**
+3. **Material properties are defined once:** individual objects don't redefine them.
+4. **Override-driven tuning:** If an instance needs different behavior, override it in data, not code.
 
 ---

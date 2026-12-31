@@ -37,8 +37,6 @@ The loop does not fill a missing noun for movement verbs, sense verbs, `examine`
 | `recency_score(id)` | 5 for the newest object down to 1; 0 if absent |
 | `reset()` | Clear all state |
 
-`set_last_command`, `resolve_repeat` (`again`), `set_last_direction` and `get_last_direction` exist but the game does not call them. `recency_score` is used only by scoring paths the game does not enable.
-
 ## Tests
 
 `test/parser/test-context.lua` and `test/parser/test-context-window.lua`
