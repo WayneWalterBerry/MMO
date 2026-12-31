@@ -325,6 +325,57 @@ if handlers_loaded and type(handlers) == "table" then
         t.assert_truthy(not output_has_block_msg(output),
             "feel should not be blocked in E-rated world")
     end)
+
+    -----------------------------------------------------------------------
+    -- Suite 10: routes that skip the game loop's verb-name check
+    -----------------------------------------------------------------------
+    t.suite("E-rating — indirect dispatch")
+
+    local parser = require("engine.parser")
+
+    local function run(world, verb, noun)
+        local ctx = make_e_context()
+        ctx.world = world
+        capture_start()
+        pcall(handlers[verb], ctx, noun)
+        return capture_stop()
+    end
+
+    local function run_tier2(world, verb, noun)
+        local ctx = make_e_context()
+        ctx.world = world
+        ctx.verbs = handlers
+        local instance = {
+            threshold = 0.40,
+            matcher = { match = function() return verb, noun, 10, "stub" end },
+        }
+        capture_start()
+        pcall(parser.fallback, instance, "sever the candle", ctx)
+        return capture_stop()
+    end
+
+    t.test("Tier 2 match on a restricted verb is refused", function()
+        local output = run_tier2(e_world, "cut", "candle")
+        t.assert_truthy(output_has_block_msg(output), "got: " .. output)
+    end)
+
+    for _, verb in ipairs({ "crush", "stomp", "trample", "stamp", "squash",
+                            "squish", "slay", "murder" }) do
+        t.test("alias '" .. verb .. "' is refused", function()
+            local output = run(e_world, verb, "my head")
+            t.assert_truthy(output_has_block_msg(output), "got: " .. output)
+        end)
+    end
+
+    t.test("'strike my head' is refused (delegates to hit)", function()
+        local output = run(e_world, "strike", "my head")
+        t.assert_truthy(output_has_block_msg(output), "got: " .. output)
+    end)
+
+    t.test("M-rated world still reaches the restricted handlers", function()
+        t.assert_truthy(run_tier2(m_world, "cut", ""):find("Cut what"), "Tier 2 cut")
+        t.assert_truthy(run(m_world, "crush", ""):find("Hit what"), "crush")
+    end)
 else
     t.test("dispatch: verb handlers load for integration test", function()
         error("PENDING: verb module could not load in test context: " .. tostring(load_err)

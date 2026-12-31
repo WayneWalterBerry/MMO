@@ -12,6 +12,7 @@ local loop = {}
 
 -- Parser preprocessing (Smithers owns — see engine/parser/preprocess.lua)
 local preprocess = require("engine.parser.preprocess")
+local rating = require("engine.rating")
 
 -- Tier 3: goal-oriented prerequisite planner (optional module)
 local planner_ok, goal_planner = pcall(require, "engine.parser.goal_planner")
@@ -46,30 +47,6 @@ local PRONOUNS = {
 function loop.run(context)
   assert(context and context.registry, "loop: context.registry is required")
   context.verbs = context.verbs or {}
-
-  -- E-rating restricted verbs (blocked in rating="E" worlds)
-  -- All violent/combat verbs and their aliases
-  local E_RESTRICTED_VERBS = {
-    -- Direct violence verbs
-    attack = true, fight = true, kill = true,
-    harm = true, hurt = true, injure = true, wound = true,
-    
-    -- Blunt trauma (hit + aliases)
-    hit = true, punch = true, kick = true, slap = true,
-    bash = true, bonk = true, thump = true, smack = true,
-    bang = true, whack = true, headbutt = true,
-    
-    -- Sharp weapons (stab, cut, slash + aliases)
-    stab = true, jab = true, pierce = true, stick = true,
-    cut = true, slice = true, nick = true,
-    slash = true,
-    
-    -- Self-harm
-    prick = true,
-    
-    -- Fire-based violence (burn has crafting uses, but not in E-worlds)
-    burn = true,
-  }
 
   -- Context tracking for Tier 3 planner
   context.last_tool = context.last_tool or nil
@@ -637,17 +614,9 @@ function loop.run(context)
           end
         end
         
-        -- E-rating enforcement: block combat/harm verbs in E-rated worlds
-        if context.world and context.world.rating == "E" and E_RESTRICTED_VERBS[verb] then
-          -- Kid-friendly refusal message
-          local friendly_messages = {
-            "Whoa! This is a friendly zone. Try exploring instead!",
-            "No fighting here! Try looking around or solving a puzzle.",
-            "Let's keep this fun and friendly! What else can you try?",
-            "That's not how we solve puzzles here! Try examining things.",
-          }
-          local msg = friendly_messages[math.random(#friendly_messages)]
-          print(msg)
+        -- E-rating enforcement: refuse before the dispatch side effects below
+        if rating.is_e_rated(context) and rating.RESTRICTED_VERBS[verb] then
+          print(rating.refusal())
           _G.print = old_print
           goto next_sub
         end

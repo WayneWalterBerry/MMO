@@ -1,6 +1,8 @@
 -- engine/verbs/init.lua
 -- Registry for verb handlers.
 
+local rating = require("engine.rating")
+
 local verbs = {}
 
 function verbs.create()
@@ -507,19 +509,6 @@ function verbs.create()
         local original_hit = handlers["hit"]
 
         handlers["attack"] = function(ctx, noun)
-            -- E-rating enforcement: block in E-rated worlds (belt & suspenders with loop check)
-            if ctx and ctx.world and ctx.world.rating == "E" then
-                local friendly_messages = {
-                    "Whoa! This is a friendly zone. Try exploring instead!",
-                    "No fighting here! Try looking around or solving a puzzle.",
-                    "Let's keep this fun and friendly! What else can you try?",
-                    "That's not how we solve puzzles here! Try examining things.",
-                }
-                local msg = friendly_messages[math.random(#friendly_messages)]
-                print(msg)
-                return
-            end
-            
             if noun == "" then
                 print("Attack what?")
                 return
@@ -723,10 +712,16 @@ function verbs.create()
     end
 
     -- Consciousness gate: block all verbs while the player is unconscious.
+    -- E-rating gate: refuse violent handlers in E-rated worlds. Gating the
+    -- handler covers Tier 2 matches, aliases and verbs that delegate to it.
     -- Cache wrappers by original function to preserve alias identity
     -- (e.g., handlers["i"] == handlers["inventory"]).
     local raw = {}
     for k, v in pairs(handlers) do raw[k] = v end
+    local violent = {}
+    for verb, fn in pairs(raw) do
+        if rating.RESTRICTED_VERBS[verb] then violent[fn] = true end
+    end
     local wrapper_cache = {}
     for verb, fn in pairs(raw) do
         if not wrapper_cache[fn] then
@@ -734,6 +729,10 @@ function verbs.create()
                 if ctx.player and ctx.player.consciousness
                    and ctx.player.consciousness.state == "unconscious" then
                     print("You are unconscious.")
+                    return
+                end
+                if violent[fn] and rating.is_e_rated(ctx) then
+                    print(rating.refusal())
                     return
                 end
                 return fn(ctx, noun)

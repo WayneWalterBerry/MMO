@@ -160,7 +160,6 @@ The highest score wins. A tie asks "Which do you mean: A or B?". Words of 3 lett
 - **Unused code.** `idioms.lua`, `questions.lua`, `fuzzy.correct_typo`, `fuzzy.score_with_context` and the `MIN_CONFIDENCE` / `AUTO_ACCEPT` constants are not used by the game.
 - **Verb typo ties are random.** `lok` can become `look` or `lock`.
 - **Verb correction can pick an unrelated verb.** `gimme` runs `time`.
-- **Tier 2 skips the E-rated verb block.** `cut` is refused in an E-rated world, but `sever` reaches the `cut` handler.
 - **Planning misses deeply nested tools.** A match in a matchbox inside the nightstand drawer is not found.
 - **BM25 data is behind the index.** `bm25_data.lua` was generated from 11,131 phrases; the index has 11,755. The generator it names, `scripts/add_missing_objects.py`, is not in the repository.
 - **Web download.** The web build fetches the embedding vectors, which the Lua parser does not read.

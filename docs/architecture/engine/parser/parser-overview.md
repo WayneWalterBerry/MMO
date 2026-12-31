@@ -74,7 +74,7 @@ Verb correction uses spelling only, so an unrelated word can be replaced: `gimme
 - After `options`, typing a listed number runs that option.
 - A bare number at other times suggests `type <number>`.
 - Greetings and frustration phrases such as `hello` or `I'm stuck` run `help`.
-- In E-rated worlds, violent verbs are refused. The check does not cover commands matched by [Tier 2](parser-tier-2-compound.md).
+- In E-rated worlds, violent verbs are refused, along with their aliases and unknown words that match them.
 
 ## The tiers
 

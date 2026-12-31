@@ -34,8 +34,9 @@ The handler is called directly, so these loop steps do not apply:
 - pronoun and missing-noun filling
 - `with`, `into`, `in` and `to` extraction
 - prerequisite planning
-- the E-rated world verb block (`sever the candle` runs `cut` in an E-rated world)
 - updating the last noun
+
+In E-rated worlds, violent verb handlers refuse Tier 2 matches too (`src/engine/rating.lua`).
 
 ## Failure output
 
