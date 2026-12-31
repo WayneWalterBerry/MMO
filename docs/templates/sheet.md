@@ -127,4 +127,4 @@ Unlike Container or Furniture templates, sheets are **not interaction points**. 
 
 ---
 
-**See Also:** [Small Item Template](./small-item.md), [Object Mutations](../architecture/objects/core-principles.md), [Verb System](../design/verb-system.md)
+**See Also:** [Small Item Template](./small-item.md), [Object Mutations](../architecture/meta/core-principles.md), [Verb System](../design/verb-system.md)

@@ -212,7 +212,7 @@ Equivalently: `sum(injury.damage) >= max_health`.
 
 ### Behavior
 
-Death is handled by the `on_death` engine hook (see [event-handlers.md](../engine/event-handlers.md)):
+Death is handled by the `on_death` engine hook (see [event handlers](../engine/event-handlers/README.md)):
 
 1. All active injuries become irrelevant (player is dead).
 2. The engine emits a death message (contextual to the cause).
@@ -373,5 +373,5 @@ Player injuries, inventory, effects, and `max_health` are persisted to cloud sto
 - [inventory.md](inventory.md) — First-class inventory system
 - [README.md](README.md) — Player system overview
 - [player-model.md](player-model.md) — Existing player entity structure
-- [Engine Event Handlers](../engine/event-handlers.md) — `on_death` hook
-- [Object Core Principles](../objects/core-principles.md) — "Engine executes metadata; objects declare behavior"
+- [Engine Event Handlers](../engine/event-handlers/README.md) — `on_death` hook
+- [Object Core Principles](../meta/core-principles.md) — "Engine executes metadata; objects declare behavior"

@@ -105,9 +105,9 @@ Use `wind_effect` when:
 
 ## See Also
 
-- [FSM (Finite State Machines)](../../objects/state-machines.md) — Object state transitions
-- [Object Metadata Reference](../../objects/metadata.md) — Full object structure
-- [Puzzle Design Guide](../../design/puzzles/) — Multi-step puzzle patterns
+- [FSM (Finite State Machines)](../../../design/fsm-object-lifecycle.md) — Object state transitions
+- [Core Principles](../../meta/core-principles.md) — Object definition model
+- [Puzzle Design Guide](../../../design/puzzles/) — Multi-step puzzle patterns
 
 ---
 

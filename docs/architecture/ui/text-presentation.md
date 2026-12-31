@@ -692,7 +692,7 @@ end
 - **Parser Pipeline:** [parser docs](../engine/parser/README.md)
 - **Verb Handlers:** [../../design/verb-system.md](../../design/verb-system.md)
 - **Player Sensory:** [../player/player-sensory.md](../player/player-sensory.md)
-- **Object FSM:** [../objects/core-principles.md](../objects/core-principles.md)
+- **Object FSM:** [../meta/core-principles.md](../meta/core-principles.md)
 - **Light System:** [../../design/design-directives.md](../../design/design-directives.md) (D-26)
 
 ---

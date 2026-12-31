@@ -856,7 +856,7 @@ Track player engagement:
 - Bug reports submitted
 - Play time
 
-**Documentation:** See [docs/design/analytics.md](../../design/analytics.md) (TBD)
+**Documentation:** Analytics design doc not yet written.
 
 **Integration Point:** Web client JavaScript
 
@@ -924,7 +924,6 @@ function submitBugReport(report) {
 - **Text Presentation:** [text-presentation.md](text-presentation.md)
 - **Verb System:** [../../design/verb-system.md](../../design/verb-system.md)
 - **Parser Pipeline:** [parser docs](../engine/parser/README.md)
-- **Analytics (Design Doc):** [../../design/analytics.md](../../design/analytics.md) (TBD)
 
 ---
 

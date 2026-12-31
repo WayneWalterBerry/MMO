@@ -37,7 +37,7 @@
 | [Template Definitions](#16-template-definition-checks-v2) | 21 | 5 | 1 | 27 | V2 |
 | [Injury Definitions](#17-injury-definition-checks-v2) | 51 | 14 | 4 | 69 | V2 |
 | [Material Definitions](#18-material-definition-checks-v2) | 15 | 4 | 5 | 24 | V2 |
-| [Level Definitions (V2)](#19-level-definition-checks-extended-v2) | 20 | 10 | 1 | 31 | V2 |
+| [Level Definitions (V2)](#19-level-definition-checks--extended-v2) | 20 | 10 | 1 | 31 | V2 |
 | [Cross-References](#20-cross-reference-checks-v2) | 4 | 6 | 1 | 11 | V2 |
 | **TOTAL** | **~176** | **~93** | **~37** | **~306** | |
 

@@ -60,7 +60,7 @@ player = {
 
 - Containers have a `contents` array that can hold simple items or other containers.
 - Nesting depth is theoretically unlimited but practically constrained by container definitions (a coin purse doesn't hold a sword).
-- Container capacity and allowed categories are defined in the container object's `.lua` metadata (see containment system in [Object Core Principles](../objects/core-principles.md)).
+- Container capacity and allowed categories are defined in the container object's `.lua` metadata (see containment system in [Object Core Principles](../meta/core-principles.md)).
 
 ---
 
@@ -389,4 +389,4 @@ Pickup moves from room → inventory. Drop moves from inventory → room. The en
 - [health.md](health.md) — Derived health (healing objects are inventory items)
 - [injuries.md](injuries.md) — Injury-specific healing (requires matching item from inventory)
 - [player-model.md](player-model.md) — Hands, worn items, skills (complementary to inventory)
-- [Object Core Principles](../objects/core-principles.md) — Containment rules, object metadata
+- [Object Core Principles](../meta/core-principles.md) — Containment rules, object metadata

@@ -865,7 +865,7 @@ end
 
 ### Engine Hook: `on_death`
 
-When an injury reaches a `fatal` terminal state, or when accumulated injury damage makes derived health ≤ 0, the `on_death` engine hook fires (see [event-handlers.md](../engine/event-handlers.md)).
+When an injury reaches a `fatal` terminal state, or when accumulated injury damage makes derived health ≤ 0, the `on_death` engine hook fires (see [event handlers](../engine/event-handlers/README.md)).
 
 ### Object Authoring (Flanders)
 
@@ -907,5 +907,5 @@ The engine and injury system handle matching, validation, and FSM transitions.
 - [health.md](health.md) — Derived health computation, death
 - [inventory.md](inventory.md) — First-class inventory (healing objects are carried items)
 - [README.md](README.md) — Player system overview
-- [Object Core Principles](../objects/core-principles.md) — FSM pattern reference
-- [Engine Event Handlers](../engine/event-handlers.md) — `on_death` hook
+- [Object Core Principles](../meta/core-principles.md) — FSM pattern reference
+- [Engine Event Handlers](../engine/event-handlers/README.md) — `on_death` hook

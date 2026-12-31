@@ -263,5 +263,5 @@ The targeting system transforms healing from "press heal button" into an interac
 
 - [healing-items.md](../player/healing-items.md) — Treatment item types, lifecycles, consumable vs. reusable
 - [health-system.md](../player/health-system.md) — Derived health, injury accumulation
-- [bleeding.md](./bleeding.md) — Bandage as primary treatment
-- [minor-cut.md](./minor-cut.md) — Optional bandage treatment
+- [bleeding.md](../../injuries/bleeding.md) — Bandage as primary treatment
+- [minor-cut.md](../../injuries/minor-cut.md) — Optional bandage treatment

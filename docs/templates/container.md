@@ -138,4 +138,4 @@ Containers can support mutations (e.g., `break` → `splinters`). Define these i
 
 ---
 
-**See Also:** [Furniture Template](./furniture.md), [Verb System](../design/verb-system.md), [Containment Architecture](../architecture/objects/core-principles.md)
+**See Also:** [Furniture Template](./furniture.md), [Verb System](../design/verb-system.md), [Containment Architecture](../architecture/meta/core-principles.md)

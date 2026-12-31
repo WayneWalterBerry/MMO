@@ -83,4 +83,4 @@ This keeps templates reusable and objects implementation-clear.
 
 ---
 
-**See Also:** [Architecture Overview](../architecture/00-architecture-overview.md), [Object Reference](../objects/), [Verb System](../design/verb-system.md)
+**See Also:** [Architecture Overview](../architecture/overview.md), [Object Reference](../objects/), [Verb System](../design/verb-system.md)

@@ -3,7 +3,7 @@
 **Author:** Sideshow Bob (Puzzle Designer)  
 **Date:** 2026-07-26  
 **Status:** DESIGN  
-**Depends On:** [treatment-targeting.md](./treatment-targeting.md), [healing-items.md](../player/healing-items.md) §3.1 & §12.2, [bleeding.md](./bleeding.md), [minor-cut.md](./minor-cut.md)  
+**Depends On:** [treatment-targeting.md](./treatment-targeting.md), [healing-items.md](../player/healing-items.md) §3.1 & §12.2, [bleeding.md](../../injuries/bleeding.md), [minor-cut.md](../../injuries/minor-cut.md)  
 **Audience:** Designers, Flanders (object implementation), Bart (engine), Nelson (testing)
 
 ---
@@ -654,6 +654,6 @@ A bandage is a tiny object, but its lifecycle makes it one of the most interacti
 
 - [treatment-targeting.md](./treatment-targeting.md) — Parser patterns for targeting injuries
 - [healing-items.md](../player/healing-items.md) — All treatment items, consumable vs. reusable (§12)
-- [bleeding.md](./bleeding.md) — Bleeding injury FSM, bandage as primary treatment
-- [minor-cut.md](./minor-cut.md) — Minor cut FSM, optional bandage acceleration
+- [bleeding.md](../../injuries/bleeding.md) — Bleeding injury FSM, bandage as primary treatment
+- [minor-cut.md](../../injuries/minor-cut.md) — Minor cut FSM, optional bandage acceleration
 - [health-system.md](../player/health-system.md) — Derived health model, injury accumulation

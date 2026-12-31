@@ -299,7 +299,7 @@ keywords = {"chest", "trunk", "storage", "wooden chest", "heavy chest", "treasur
 - **[Chest Mechanics Design](../design/chest-mechanics.md)** — Two-handed carry system, hand slots, interaction constraints
 - **[Container Template](../templates/container.md)** — Base inheritance and open/closed sensory rules
 - **[Nightstand](./nightstand.md)** — Another composite object with container behavior (comparison)
-- **[Two-Handed Carry Design Requirement](./00-design-requirements.md#req-057-two-handed-carry)** — REQ-057: Player hand slot system
+- **[Two-Handed Carry Design Requirement](../design/00-design-requirements.md#req-057-two-handed-carry)** — REQ-057: Player hand slot system
 
 ---
 

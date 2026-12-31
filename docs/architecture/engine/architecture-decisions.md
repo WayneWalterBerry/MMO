@@ -11,7 +11,7 @@
 
 This document captures the eight architectural decisions made on 2026-03-19 that define the engine's core shape. These decisions should be read as a package — they reinforce each other. Understanding one in isolation risks missing the design intent.
 
-Cross-references to prior decisions use the format **[D-N]** where N matches the decision number in [`.squad/decisions.md`](../../../.squad/decisions.md).
+Cross-references to prior decisions use the format **[D-N]** where N is the project decision number.
 
 ---
 
@@ -22,7 +22,7 @@ Cross-references to prior decisions use the format **[D-N]** where N matches the
 | [D-14](#d-14-mutation-model-true-code-rewrite) | Mutation Model: True Code Rewrite | ✅ Active | Engine core, world model |
 | [D-15](#d-15-meta-code-format-deferred) | Meta-Code Format: Deferred (likely Lua tables/closures) | ⏳ Deferred | Engine internals |
 | [D-16](#d-16-engine-language-lua) | Engine Language: Lua | ✅ Active | Foundational — all engine code |
-| [D-17](#d-17-universe-templates-llm-build-time--hand-tuning--procedural-variation) | Universe Templates: LLM once at build time + hand-tuning + procedural variation | ✅ Active | Content pipeline, cost model |
+| [D-17](#d-17-universe-templates-llm-once-at-build-time--hand-tuning--procedural-variation) | Universe Templates: LLM once at build time + hand-tuning + procedural variation | ✅ Active | Content pipeline, cost model |
 | [D-18](#d-18-persistence-cloud-storage) | Persistence: Cloud Storage | ✅ Active | Infrastructure, data model |
 | [D-19](#d-19-parser-nlp-or-rich-synonyms) | Parser: NLP or Rich Synonyms (not simple verb-noun) | ✅ Active (details TBD) | Player interaction model |
 | [D-20](#d-20-ghost-visibility-fog-of-war) | Ghost Visibility: Fog of War | ✅ Active | Multiplayer, networking |
@@ -413,8 +413,7 @@ D-21 (No Merge)    ─────┴► together define inter-universe interact
 
 ## Cross-References
 
-- **Game Design Foundations:** [`game-design-foundations.md`](../../docs/design/game-design-foundations.md) — verbs, objects, player model
-- **Full Decision Log:** [`.squad/decisions.md`](../../../.squad/decisions.md) — canonical record of all numbered decisions
+- **Game Design Foundations:** [`game-design-foundations.md`](../../design/game-design-foundations.md) — verbs, objects, player model
 - **Research — Language Architecture:** `resources/research/architecture/code-data-blended-languages.md`
 - **Research — Modern Structures:** `resources/research/architecture/modern-text-adventure-data-structures.md`
 

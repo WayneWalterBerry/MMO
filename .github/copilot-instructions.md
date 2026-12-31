@@ -12,7 +12,7 @@ MMO is a **Lua text adventure game** inspired by Zork, built for mobile. It feat
 
 ## Architecture — Core Principles
 
-Read `docs/architecture/objects/core-principles.md` before modifying objects. The 9 inviolable principles:
+Read `docs/architecture/meta/core-principles.md` before modifying objects. The 9 inviolable principles:
 
 | # | Principle | Summary |
 |---|-----------|---------|
@@ -274,13 +274,13 @@ Players have 2 hand slots. Carrying items is a strategic choice. Compound tools 
 
 | Topic | Location |
 |-------|----------|
-| Core principles (9 rules) | `docs/architecture/objects/core-principles.md` |
-| Deep nesting syntax | `docs/architecture/objects/deep-nesting-syntax.md` |
+| Core principles (9 rules) | `docs/architecture/meta/core-principles.md` |
+| Deep nesting syntax | `docs/architecture/meta/deep-nesting-syntax.md` |
 | Design directives (comprehensive) | `docs/design/design-directives.md` |
 | Verb system | `docs/design/verb-system.md` |
 | Object design patterns | `docs/design/object-design-patterns.md` |
 | Tool/capability system | `docs/design/tools-system.md` |
-| FSM lifecycle | `docs/architecture/engine/fsm-object-lifecycle.md` |
+| FSM lifecycle | `docs/design/fsm-object-lifecycle.md` |
 | Effects pipeline | `docs/architecture/engine/effects-pipeline.md` |
 | Containment constraints | `docs/architecture/engine/containment-constraints.md` |
 | Player model | `docs/architecture/player/player-model.md` |

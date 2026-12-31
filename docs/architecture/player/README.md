@@ -161,6 +161,6 @@ The engine loop ticks object FSMs each turn. The health system adds a **player t
 
 ## Related Architecture
 
-- [Object Core Principles](../objects/core-principles.md) — FSM patterns that injuries follow
-- [Engine Event Handlers](../engine/event-handlers.md) — Hook system for `on_death`, `on_use`
+- [Object Core Principles](../meta/core-principles.md) — FSM patterns that injuries follow
+- [Engine Event Handlers](../engine/event-handlers/README.md) — Hook system for `on_death`, `on_use`
 - [Engine Loop](../engine/) — Turn processing and tick phases

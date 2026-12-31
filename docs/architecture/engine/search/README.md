@@ -132,8 +132,7 @@ src/engine/search/
 
 - [search-traverse.md](../../../design/search-traverse.md) — Original design doc by Brockman
 - [search.md](../../../verbs/search.md) — Search verb specification
-- [find.md](../../../verbs/find.md) — Find verb specification
-- Wayne's Q&A directives in `.squad/decisions/inbox/`
+- [verb-system.md](../../../design/verb-system.md) — Verb reference
 
 ## Future Considerations
 

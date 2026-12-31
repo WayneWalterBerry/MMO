@@ -3,7 +3,7 @@
 **Author:** Comic Book Guy (Creative Director)  
 **Date:** 2026-03-23  
 **Status:** DESIGN  
-**Depends On:** [Stab](../verbs/stab.md), Injury system, Unconsciousness system  
+**Depends On:** [Stab](../../verbs/stab.md), Injury system, Unconsciousness system  
 **Audience:** Designers, Flanders (object implementation), Bart (engine), Nelson (testing)
 
 ---

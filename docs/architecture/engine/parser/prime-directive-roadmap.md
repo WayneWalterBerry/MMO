@@ -18,8 +18,6 @@ This roadmap charts our path from "better than classic IF" to "feels like Copilo
 
 This document defines what "feels like Copilot" means concretely, prioritizes improvements by impact/effort ratio, and establishes metrics to track progress.
 
-**Reference:** See [Prime Directive Architecture Review](../../../../.squad/decisions/inbox/bart-prime-directive-review.md) for detailed gap analysis.
-
 ---
 
 ## 1. Current State (C+ / 65%)
@@ -783,7 +781,6 @@ This is the Prime Directive made manifest.
 
 ## Related Documentation
 
-- **[Prime Directive Review](../../../../.squad/decisions/inbox/bart-prime-directive-review.md)** — Detailed gap analysis (this document's source)
 - **[Prime Directive Definition](../../../design/00-design-requirements.md)** — REQ-PRIME: The game should feel like talking to an AI
 - **[Parser Tier 1: Basic](parser-tier-1-basic.md)** — Exact verb dispatch (current implementation)
 - **[Parser Tier 2: Compound](parser-tier-2-compound.md)** — Embedding matcher (architectural issues identified)

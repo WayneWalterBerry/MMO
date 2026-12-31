@@ -450,4 +450,4 @@ Injury `.lua` files execute in the same sandbox as objects:
 - [injuries.md](injuries.md) — Full injury system architecture (FSM engine, ticking, derived health)
 - [health.md](health.md) — Derived health computation
 - [../../design/injuries/README.md](../../design/injuries/README.md) — Design workflow and template for injury concepts
-- [../objects/core-principles.md](../objects/core-principles.md) — Object FSM pattern (injuries mirror this exactly)
+- [../meta/core-principles.md](../meta/core-principles.md) — Object FSM pattern (injuries mirror this exactly)

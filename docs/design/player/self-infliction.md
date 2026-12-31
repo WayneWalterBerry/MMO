@@ -588,8 +588,8 @@ Self-infliction validates the entire pipeline: parser patterns, weapon profiles,
 | Document | Relationship |
 |----------|-------------|
 | [health-system.md](health-system.md) | Derived health from accumulated injuries. §1.3 accumulation math. §6 damage scenarios. |
-| [injuries/bleeding.md](../injuries/bleeding.md) | Primary injury produced by `stab` verbs. Treatment with bandage. |
-| [injuries/minor-cut.md](../injuries/minor-cut.md) | Primary injury produced by `cut` verbs with lighter weapons. |
+| [injuries/bleeding.md](../../injuries/bleeding.md) | Primary injury produced by `stab` verbs. Treatment with bandage. |
+| [injuries/minor-cut.md](../../injuries/minor-cut.md) | Primary injury produced by `cut` verbs with lighter weapons. |
 | [injuries/treatment-targeting.md](../injuries/treatment-targeting.md) | How the player treats location-specific wounds created by self-infliction. |
 | [injuries/puzzle-integration.md](../injuries/puzzle-integration.md) | Blood offering and ritual puzzles that motivate self-infliction. |
 | [health-system.md §6.1](health-system.md) | Blood writing scenario — existing precedent for self-injury. |

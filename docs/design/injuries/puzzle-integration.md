@@ -529,11 +529,11 @@ For full injury-puzzle integration, the following engine features are needed bey
 
 ## See Also
 
-- [bleeding.md](./bleeding.md) — Ticking clock injury design
-- [bruised.md](./bruised.md) — Capability gate injury design
-- [burn.md](./burn.md) — Treatment-matching injury design
-- [minor-cut.md](./minor-cut.md) — Introductory injury design
-- [poisoned-nightshade.md](./poisoned-nightshade.md) — Lethal treatment-matching design
+- [bleeding.md](../../injuries/bleeding.md) — Ticking clock injury design
+- [bruised.md](../../injuries/bruised.md) — Capability gate injury design
+- [burn.md](../../injuries/burn.md) — Treatment-matching injury design
+- [minor-cut.md](../../injuries/minor-cut.md) — Introductory injury design
+- [poisoned-nightshade.md](../../injuries/poisoned-nightshade.md) — Lethal treatment-matching design
 - [treatment-targeting.md](./treatment-targeting.md) — How players apply cures to specific injuries
 - [healing-items.md](../player/healing-items.md) — Treatment item catalog
 - [puzzle-designer-guide.md](../../architecture/engine/event-handlers/puzzle-designer-guide.md) — Engine hook reference

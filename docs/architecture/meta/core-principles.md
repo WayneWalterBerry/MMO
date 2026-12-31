@@ -209,7 +209,7 @@ Never mix relationships. Each parent has exactly one type of child relationship 
 
 ---
 
-
+## 1. Code-Derived Mutable Objects
 
 This engine operates on a fundamental architectural principle: **all game objects are mutable Lua tables derived from immutable source code**. Understanding this principle is essential to understanding how the entire system works.
 

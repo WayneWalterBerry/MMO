@@ -17,14 +17,14 @@ Objects declare all possible states and transitions via metadata. Content author
 **See:** [Object System (Layer 4)](#layer-4-object-system), [Layer 9: Consumables & Temporal Effects](#layer-9-consumables--temporal-effects)
 
 ### 2. **Parser Pipeline (5-Tier Hierarchical Recovery)**
-Players type natural language commands. The engine doesn't try to AI-guess intentions; instead, it uses a five-tier fallback system: exact dispatch → phrase similarity → goal decomposition → context memory → small language model. Each tier asks: "How can I help the player achieve their goal?"
+Players type natural language commands. The parser has five tiers: input normalization and verb dispatch, phrase matching, goal planning, a context window, and fuzzy object-name resolution. No tier calls a language model at runtime.
 
 **See:** [Layer 2: Parser System](#layer-2-parser-system)
 
 ### 3. **Engine Hooks (Event-Driven Extensibility)** ⭐ CORE PRINCIPLE
 Game mechanics that fire on events are not hardcoded—they're registered handlers that metadata authors wire into their content. Hooks fire at engine integration points (player movement, inventory changes, timers, room arrivals) and apply effects without engine code changes. This is distinct from FSM: hooks are **game-wide event reactions**, FSM is **per-object state management**. Together they enable complex behaviors: `on_traverse` hook fires → checks inventory → triggers FSM transition.
 
-**See:** [Engine Hooks](#engine-hooks-core-principle) (below), [docs/architecture/engine/event-handlers/](engine/event-handlers/)
+**See:** [Engine Hooks](#layer-35-engine-hooks-event-driven-extensibility) (below), [docs/architecture/engine/event-handlers/](engine/event-handlers/)
 
 ### 4. **JIT (Just-In-Time) Web Delivery**
 The engine is too large to ship in a single download. Instead, a 3-layer delivery pipeline bootstraps the game: (1) bootstrapper (entry point), (2) compressed core engine, (3) individual metadata files loaded on-demand as player explores the world.
@@ -35,7 +35,7 @@ The engine is too large to ship in a single download. Instead, a 3-layer deliver
 
 ### Object System Principles
 
-**See [Core Architecture Principles](objects/core-principles.md) for the 7 foundational principles governing object behavior:**
+**See [Core Architecture Principles](meta/core-principles.md) for the nine principles governing object behavior, including:**
 1. Code-Derived Mutable Objects
 2. Base Objects → Object Instances
 3. Objects Have FSM; Instances Know Their State
@@ -57,7 +57,7 @@ The engine is a **self-modifying Lua interpreter**. All game state is represente
 
 **Core Files:**
 - `src/engine/loop/init.lua` — Main game loop (read command → parse → verb dispatch → tick → render)
-- `src/engine/parser/init.lua` — Tier 1 (exact) + Tier 2 (phrase similarity) parser
+- `src/engine/parser/` — Parser modules (see [Layer 2](#layer-2-parser-system))
 - `src/engine/verbs/init.lua` — Verb handlers (31 verbs, pluggable)
 - `src/engine/registry/init.lua` — Object registry (load, store, query)
 - `src/engine/loader/init.lua` — Object template resolution + inheritance
@@ -68,56 +68,26 @@ The engine is a **self-modifying Lua interpreter**. All game state is represente
 
 ### Layer 2: Parser System
 
-**Design:** Five-tier hierarchical command parsing.
+Five tiers, all built. The [parser docs](engine/parser/README.md) are the full reference; start with the [pipeline overview](engine/parser/parser-pipeline-overview.md).
 
-#### Parser Tiers
+| Tier | Job | Code |
+|------|-----|------|
+| [1](engine/parser/parser-tier-1-basic.md) | Normalize input and dispatch a known verb | `parser/preprocess.lua`, `parser/preprocess/`, `loop/init.lua` |
+| [2](engine/parser/parser-tier-2-compound.md) | Match unknown verbs against a phrase index (BM25 and word similarity) | `parser/init.lua`, `parser/embedding_matcher.lua` |
+| [3](engine/parser/parser-tier-3-goap.md) | Plan prerequisite actions (GOAP) | `parser/goal_planner.lua` |
+| [4](engine/parser/parser-tier-4-context.md) | Remember recent context ("it", "go back") | `parser/context.lua` |
+| [5](engine/parser/parser-tier-5-fuzzy.md) | Resolve inexact object names | `parser/fuzzy.lua` |
 
-1. **Tier 1 (Basic - Exact Dispatch):** ✅ Built  
-   - Fast exact lookup (70% of inputs)
-   - Zero tokens, instant hash table lookup
-   - `engine/parser/parser-tier-1-basic.md`
+Code paths are under `src/engine/`.
 
-2. **Tier 2 (Compound - Phrase Similarity):** ✅ Built  
-   - Graceful phrase matching (20% of inputs)
-   - Token-based Jaccard similarity, ~5ms per lookup
-   - `engine/parser/parser-tier-2-compound.md`
+**The numbers name the tiers; they are not the order of execution.** Only Tier 2 is a fallback from Tier 1. Tier 3 runs before the verb handler, Tier 4 is consulted at several points, and Tier 5 runs inside the handler when it looks up an object.
 
-3. **Tier 3 (GOAP - Goal-Oriented Action Planning):** 🔷 Designed, not yet built  
-   - Complex goal decomposition (8% of inputs)
-   - Backward-chaining prerequisite resolution
-   - Auto-handles missing intermediate steps
-   - `engine/parser/parser-tier-3-goap.md`
+**Example: "light the candle"**
+1. Tier 1 preprocesses the line to verb `light`, noun `the candle`.
+2. Tier 3 sees that the candle needs a `fire_source` and plans: take a match from the matchbox, strike it.
+3. The plan runs through the verb handlers, then the `light` handler runs.
 
-4. **Tier 4 (Context Window - Memory-Aware):** 🔷 Designed, not yet built  
-   - Context-aware tool inference (1% of inputs)
-   - Remembers recent discoveries and commands
-   - Aging/confidence decay for older context
-   - `engine/parser/parser-tier-4-context.md`
-
-5. **Tier 5 (SLM/LLM - Fallback):** 🔷 Designed, Phase 2+ optional  
-   - On-device small language model fallback (<1% of inputs)
-   - Handles novel phrasings beyond rule-based patterns
-   - 350MB optional download (Qwen2.5-0.5B)
-   - `engine/parser/parser-tier-5-fuzzy.md`
-
-**Key Insight:** The parser is a **recovery mechanism**, not mind-reading. Each tier asks: "The player wanted X. How can I help them achieve it?" when the previous tier fails.
-
-**Example: "Light the candle"**
-```lua
--- Tier 1: No exact match for "light the candle"
--- Tier 2: Phrase similarity finds "light" verb
--- Router executes LIGHT handler
--- Handler: No fire_source in inventory
--- Tier 3 engages (if built):
---   Goal: candle.casts_light == true
---   Missing: fire_source tool
---   Plan: [open matchbox, take match, strike match, light candle]
---   Tier 4 (if built): Checks recent context → "Player examined matchbox 5 ticks ago"
---   Execute plan step-by-step, report to player
--- Result: Player achieved goal in one command
-```
-
-**Performance:** ~90% of inputs resolve Tier 1-2 in <5ms
+Tier 2 is not involved, because `light` is a known verb.
 
 ---
 
@@ -454,7 +424,7 @@ Summary: Objects with `casts_light` emit light. Darkness gates LOOK/EXAMINE verb
 
 **Event-Driven Ticks:**
 - 1 tick = 1 player command
-- Ticks happen BEFORE verb execution (fair resource consumption)
+- Ticks happen after the commands on a line have run
 - Each object tracks remaining ticks in current state
 
 **Match Lifecycle:**
@@ -485,12 +455,12 @@ Summary: Objects with `casts_light` emit light. Darkness gates LOOK/EXAMINE verb
 **Each Turn:**
 
 ```
-1. [Tick] Auto-advance object timers (consumables burn, state transitions)
-2. [Input] Read command from player
-3. [Parse] Tier 1 exact lookup → Tier 2 phrase similarity
-4. [Dispatch] Route to appropriate verb handler
-5. [Execute] Verb mutates objects, checks conditions
-6. [Render] Print output (success/fail message + sensory feedback)
+1. [Input] Read a line from the player and split it into commands
+2. [Parse] For each command: preprocess to verb + noun
+3. [Plan] Run any prerequisite steps the goal planner returns
+4. [Dispatch] Call the verb handler; unknown verbs go to phrase matching
+5. [Execute] Verb mutates objects, checks conditions, prints output
+6. [Tick] After all commands, advance timers and state machines
 7. [Check] If ctx.game_over, break loop and prompt "Play again?"
 8. [Repeat]
 ```
@@ -509,57 +479,37 @@ ctx = {
 
 ## Data Flow: Command → Verb → Object → FSM → Response
 
+The player is holding the matchbox and types `light candle`:
+
 ```
-Player Types "light candle"
+"light candle"
     ↓
-Parser (Tier 1): "light" exact match? No.
+Tier 1: verb = "light", noun = "candle"
     ↓
-Parser (Tier 2): Phrase similarity to "light"? Yes (score 0.85)
+Tier 3: candle needs fire_source, none lit
+        Plan: take match from matchbox → strike match on matchbox
     ↓
-Verb Handler: verb.LIGHT(ctx, "candle", nil)
+Planner runs each step through its verb handler
     ↓
-Engine: Find candle in registry
+light handler: finds the candle, uses the lit match, changes the candle's state
     ↓
-Check: Mutations.light requires_tool = "fire_source"
-    ↓
-Search: Player inventory for provides_tool = "fire_source"
-    ↓
-Result: No fire_source found
-    ↓
-[NEW: Tier 3 Goal Decomposition Engages]
-    ↓
-Planner: Query candle's prerequisites
-    ↓
-Found: prerequisites = [{ need = "fire_source", sources = [{ object = "match", state = "lit" }] }]
-    ↓
-Backward Chaining: Plan to light a match
-    ↓
-Check match's prerequisites: needs holding match, has_striker surface
-    ↓
-Plan: [open matchbox → get match → strike match → light candle]
-    ↓
-Execute Each Step via Tier 1:
-  1. OPEN matchbox → success
-  2. GET match → success
-  3. STRIKE match → success (match-lit obtained)
-  4. LIGHT candle (now fire_source available) → success
-    ↓
-Output: "You slide the matchbox tray open. You take a match and strike it against 
-the strip — it catches with a hiss. The wick catches the flame and curls to life, 
-casting a warm amber glow."
-    ↓
-Game State: candle-lit, match-lit, matchbox-open
-    ↓
-Continue game loop
+Loop ticks timers and state machines
 ```
 
-**Without Tier 3 (old flow):**
+Game output:
+
 ```
-Player Types "light candle"
-  → Tier 1 + Tier 2 route to LIGHT handler
-  → Handler finds no fire_source
-  → Failure: "You have nothing to light it with."
-  → Player must manually: open matchbox → take match → strike match → light candle (4 more commands)
+You'll need to prepare first...
+
+You look for match from matchbox...
+You take a wooden match from a small matchbox.
+You drag the match head across the striker strip. It sputters once, twice --
+then catches with a sharp hiss and a curl of sulphur smoke. A tiny
+flame dances at the tip.
+
+The wick catches the flame and curls to life, throwing a warm amber glow
+across the room. Shadows retreat to the corners like startled cats.
+The match flame reaches your fingers and dies. You drop the blackened stub.
 ```
 
 ---
@@ -572,14 +522,14 @@ Player Types "light candle"
 - Engine matches requirements to capabilities
 
 ### Parser + Verb
-- Parser returns (verb_id, target_noun, optional_tool_noun)
-- Verb handler dispatches based on verb_id
-- Target and tool resolved from player location and inventory
+- Parser yields a verb and a noun string
+- The loop splits "with Y" and similar phrases off the noun and stores them on the context
+- Verb handlers are called as `handler(context, noun)` and resolve objects themselves
 
 ### FSM + Mutation
 - FSM state names match file naming: `candle`, `candle-lit`, `candle-spent`
 - Mutation triggers code swap (old definition → new definition)
-- Auto-transitions happen before verb execution
+- Auto-transitions happen after verb execution
 
 ### Container + Inventory
 - Player inventory is a container (special: no gravity, tied to player body)
@@ -603,10 +553,10 @@ Player Types "light candle"
 1. **Code IS State** — No separate flag system. Object definitions are mutable and definitive.
 2. **Capability Matching** — Tools provide capabilities; verbs require them. Extensible beyond specific items.
 3. **5-Layer Containment** — Systematic validation prevents "put desk in elephant" nonsense.
-4. **Event-Driven Time** — Fair resource consumption; ticks before verbs; matches burn urgently.
+4. **Event-Driven Time** — Time advances with player commands; matches burn urgently.
 5. **Sensory Over Visual** — Darkness forces FEEL/SMELL/LISTEN; creates puzzle depth.
 6. **Single-File Composites** — All parts of an object live in one file; FSM names reflect states.
-7. **Tier 1 + 2 Parser** — Fast exact lookup (70%), graceful phrase similarity (20%), visible fail (10%).
+7. **Five-Tier Parser** — Deterministic parsing with no runtime language model; unmatched input gets a visible failure.
 8. **Cloud Persistence** — Universe state lives in cloud; players resume cross-device.
 9. **Player-Per-Universe** — Each player has their own world; opt-in multi-player.
 10. **LLM at Build Time** — Content generated once at build time; procedurally varied per player; no per-interaction tokens.
@@ -615,23 +565,21 @@ Player Types "light candle"
 
 ## Cross-References
 
-- **Player System:** `player/` directory
-  - `player-model.md` — Inventory, hands, worn items, skills
-  - `player-movement.md` — Movement, exits, location tracking
-  - `player-sensory.md` — Light/dark, vision blocking, sensory gating
-- **Parser Tiers 1 & 2:** `engine/parser/parser-tier-1-basic.md` — Exact dispatch, phrase similarity
-- **Parser Details:** `verb-system.md`, `command-variation-matrix.md`
-- **Goal-Oriented Parser:** `intelligent-parser.md` (Tier 3+)
-- **Object Details:** `fsm-object-lifecycle.md`, `composite-objects.md`
-- **Container Details:** `containment-constraints.md`
-- **Wearable Details:** `wearable-system.md`
-- **Verb Reference:** `verb-system.md`
-- **Tool Patterns:** `tool-objects.md`
-- **Skills Design:** `player-skills.md`
-- **Room Design:** `dynamic-room-descriptions.md`, `room-exits.md`, `spatial-system.md`
+- **Player System:** [player/](player/)
+  - [player-model.md](player/player-model.md) — Inventory, hands, worn items, skills
+  - [player-movement.md](player/player-movement.md) — Movement, exits, location tracking
+  - [player-sensory.md](player/player-sensory.md) — Light/dark, vision blocking, sensory gating
+- **Parser:** [parser docs](engine/parser/README.md), [command-variation-matrix.md](../design/command-variation-matrix.md)
+- **Object Details:** [fsm-object-lifecycle.md](../design/fsm-object-lifecycle.md), [composite-objects.md](../design/composite-objects.md)
+- **Container Details:** [containment-constraints.md](engine/containment-constraints.md)
+- **Wearable Details:** [wearable-system.md](../design/wearable-system.md)
+- **Verb Reference:** [verb-system.md](../design/verb-system.md)
+- **Tool Patterns:** [tool-objects.md](../design/tool-objects.md)
+- **Skills Design:** [player-skills.md](../design/player-skills.md)
+- **Room Design:** [dynamic-room-descriptions.md](rooms/dynamic-room-descriptions.md), [room-exits.md](rooms/room-exits.md), [spatial-system.md](../design/spatial-system.md)
 - **Terminal UI:** `docs/design/terminal-ui.md` (planned)
 - **Timed Events:** `docs/design/timed-events.md` (planned)
-- **Architecture Decisions:** `architecture-decisions.md`, `.squad/decisions.md`
+- **Architecture Decisions:** [architecture-decisions.md](engine/architecture-decisions.md)
 
 ---
 

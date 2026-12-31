@@ -22,15 +22,15 @@ The MMO UI layer handles all player interaction: input capture, command parsing,
 
 ## Core Principles
 
-The UI layer is governed by these design principles from the 8 Core Principles (see `docs/architecture/objects/core-principles.md`):
+The UI layer is governed by these design principles from the [Core Principles](../meta/core-principles.md):
 
 - **Principle 6: Objects Exist in Sensory Space** — State determines perception. Dark room ≠ lit room.
 - **Principle 8: The Engine Executes Metadata; Objects Declare Behavior** — UI layer interprets object metadata (sensory descriptions, on_look callbacks) without hard-coding object-specific display logic.
 
 **UI-Specific Principles:**
 1. **Natural Language First** — Players type commands in plain English, not code
-2. **Zero-Token Path** — Most commands (90%+) resolved without LLM calls (Tier 1-3)
-3. **Graceful Degradation** — Parser tiers cascade: fast exact match → phrase similarity → GOAP planning
+2. **Zero-Token Path** — The parser never calls a language model at runtime
+3. **Graceful Degradation** — Unknown verbs fall back to phrase matching; inexact object names fall back to fuzzy resolution
 4. **Sensory-Aware** — All output adapts to light/dark, player vision state, worn items
 5. **Diagnostic Transparency** — Failed commands show what the parser tried (in debug mode)
 
@@ -40,19 +40,18 @@ The UI layer is governed by these design principles from the 8 Core Principles (
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│  LAYER 1: INPUT CAPTURE & PREPROCESSING                  │
+│  LAYER 1: INPUT CAPTURE & LINE HANDLING                  │
 │  - Read player command from terminal/UI                   │
-│  - Natural language preprocessing (strip punctuation,     │
-│    expand common phrases, normalize case)                 │
+│  - Strip trailing "?", split into separate commands       │
 └──────────────────────────────────────────────────────────┘
                          ↓
 ┌──────────────────────────────────────────────────────────┐
 │  LAYER 2: PARSER PIPELINE (Tier 1-5)                     │
-│  - Tier 1: Exact verb dispatch (70% coverage)            │
-│  - Tier 2: Embedding phrase similarity (20% coverage)     │
-│  - Tier 3: GOAP backward-chaining (8% coverage)          │
-│  - Tier 4: Context-aware inference (1% coverage)          │
-│  - Tier 5: SLM fallback (optional, future)               │
+│  - Tier 1: Preprocessing and verb dispatch                │
+│  - Tier 2: Phrase matching for unknown verbs              │
+│  - Tier 3: GOAP prerequisite planning                     │
+│  - Tier 4: Context window                                 │
+│  - Tier 5: Fuzzy object-name resolution                   │
 └──────────────────────────────────────────────────────────┘
                          ↓
 ┌──────────────────────────────────────────────────────────┐
@@ -76,14 +75,20 @@ src/
     loop/
       init.lua               — REPL loop: read input → parse → dispatch → tick
     parser/
-      init.lua               — Parser wrapper: Tier 2 embedding matcher
-      embedding_matcher.lua  — Token-based similarity matching (Tier 2)
+      preprocess.lua         — Input normalization (Tier 1), with preprocess/
+      init.lua               — Tier 2 wrapper
+      embedding_matcher.lua  — Phrase matching (Tier 2)
       goal_planner.lua       — GOAP backward-chaining (Tier 3)
-      json.lua               — JSON parser for embedding index
+      context.lua            — Context window (Tier 4)
+      fuzzy.lua              — Fuzzy noun resolution (Tier 5)
+      json.lua               — JSON parser for the phrase index
     verbs/
-      init.lua               — Verb handlers (31 verbs)
+      init.lua               — Verb handler registration
     display.lua              — Word-wrapping, print() override
-    ui.lua                   — (Not found — terminal UI may be external or TBD)
+    ui/
+      init.lua               — Split-screen terminal UI
+      status.lua             — Status bar
+      presentation.lua       — Text formatting, time constants
 docs/
   architecture/
     ui/                      — THIS DIRECTORY
@@ -99,72 +104,41 @@ docs/
 
 **Location:** `src/engine/loop/init.lua`
 
-The Read-Eval-Print Loop (REPL) is the heartbeat of the UI:
+The Read-Eval-Print Loop (REPL) is the heartbeat of the UI. Each pass:
 
-```lua
-while true do
-  -- UPDATE: Refresh status bar (level, room, time, matches, candle state)
-  if context.ui then context.update_status(context) end
-  
-  -- READ: Capture player input
-  input = read_input()
-  
-  -- PARSE: Natural language preprocessing
-  verb, noun = preprocess_natural_language(input)
-  if not verb then verb, noun = parse(input) end
-  
-  -- DISPATCH: Route to handler
-  -- Tier 1: Check verb table for exact match
-  if context.verbs[verb] then
-    context.verbs[verb](context, noun)
-  -- Tier 2: Embedding fallback
-  elseif context.parser then
-    parser_mod.fallback(context.parser, input, context)
-  -- Tier 3: GOAP planning (if goal_planner module present)
-  elseif goal_planner then
-    plan = goal_planner.plan(verb, noun, context)
-    goal_planner.execute(plan, context)
-  else
-    print("I don't understand that.")
-  end
-  
-  -- TICK: Post-command FSM updates (burn timers, etc.)
-  if context.on_tick then context.on_tick(context) end
-  
-  -- GAME OVER: Check death conditions
-  if context.game_over then break end
-end
-```
+1. Refreshes the status bar, if the terminal UI is active.
+2. Reads a line. Scroll commands and `options` number picks are handled here.
+3. Strips trailing `?` and splits the line into commands.
+4. For each command:
+   - preprocesses it into a verb and a noun,
+   - asks what to do if it is only an object name,
+   - resolves pronouns or a missing noun from context,
+   - runs any prerequisite steps from the goal planner,
+   - calls the verb handler, or falls back to phrase matching if the verb is unknown.
+5. Ticks state machines, timers and other per-turn systems.
+6. Ends the game if `context.game_over` is set.
 
 **Key Features:**
-- **Compound Commands:** "get match and light candle" splits on "and" → multiple commands
-- **Question Handling:** "what's inside?" → "look in"
+- **Compound Commands:** "take key and unlock door" splits into two commands. "and" splits only when the next word is a verb.
+- **Question Handling:** "what's inside?" → "examine it"
 - **Scroll Support:** `/up`, `/down`, `/bottom` (if terminal UI active)
-- **Tick System:** Every command = 1 tick (360 game seconds for timers)
+- **Tick System:** Each line of input = 1 tick (360 game seconds for timers)
 
 ---
 
 ## The Parser Pipeline
 
+| Tier | Job |
+|------|-----|
+| 1 | Normalize input and dispatch a known verb |
+| 2 | Match unknown verbs against a phrase index (BM25 and word similarity) |
+| 3 | Plan prerequisite actions (GOAP) |
+| 4 | Remember recent context ("it", "go back") |
+| 5 | Resolve inexact object names |
+
+The numbers name the tiers; they are not the order of execution. Only Tier 2 is a fallback from Tier 1.
+
 See the [parser docs](../engine/parser/README.md) for complete details.
-
-**Quick Summary:**
-- **Tier 1:** Hash table lookup (exact verb or alias match) — `<1ms`
-- **Tier 2:** Jaccard token similarity (phrase matching) — `~5ms`
-- **Tier 3:** GOAP backward-chaining (multi-step goal decomposition) — `~50-100ms`
-- **Tier 4:** Context window (recent discoveries inform inference) — *Designed, not built*
-- **Tier 5:** SLM fallback (on-device model for novel patterns) — *Designed for Phase 2+*
-
-**Coverage:**
-- Tier 1+2 resolve ~90% of typical player input
-- Tier 3 adds another ~8% (complex multi-step goals)
-- Tier 4+5 target the remaining ~2% (unusual phrasings, novel combinations)
-
-**No Fallback Past Tier 2 (Current):**
-- Per D-4 (Cross-Agent Directive), Tier 2 is the current fallback limit
-- Tier 3 exists but may not be fully enabled yet
-- Failed commands show diagnostic output (parser score, closest match)
-- This enables empirical QA: watch what players type, improve phrase dictionary
 
 ---
 
@@ -198,20 +172,16 @@ Exits:
 
 ## Terminal UI (Optional)
 
-**Status:** UI module referenced in `src/main.lua` but `src/engine/ui.lua` not found. This may be:
-1. External dependency (not in repo yet)
-2. Future enhancement (split-screen TUI)
-3. Conditionally built (only for certain platforms)
+**Module:** `src/engine/ui/init.lua`, a split-screen interface in pure Lua and ANSI escape codes.
 
-**Features (from main.lua context):**
-- **Split-screen layout** — Status bar (top) + output window + input area
+- **Split-screen layout** — Status bar (top) + output window + delimiter + input line
 - **Status bar** — Level + room name, game time, matches remaining, candle state (see `engine/ui/status.lua`)
-- **Scrollback buffer** — Players can scroll output history with `/up`, `/down`
+- **Scrollback buffer** — 500 lines; scroll with `/up`, `/down`, `/bottom`
 - **Word-wrapping integration** — UI window width syncs with `display.WIDTH`
 
 **Activation:**
 ```lua
--- In main.lua:
+-- In main.lua, unless --no-ui or --headless:
 ui_active = ui.init()
 if ui_active then
   display.ui = ui
@@ -287,16 +257,13 @@ instead?
 - **Inventory:** Hands full, backpack at capacity
 
 **Diagnostic Mode:**
-When `--debug` flag is active, failed commands show parser internals:
+When `--debug` is active, phrase-matching results are shown:
 ```
-> flibber the candle
-[Parser] Tier 1 miss: "flibber" not in verb table
-[Parser] Tier 2 match: "light candle" via "flibber candle" (score: 0.35)
-[Parser] Below threshold (0.40). No match found.
-I don't understand that. Try 'help' for a list of commands.
+[Parser] Tier 2 match: "retrieve the candle" → get candle (score: 8.79, phrase: "get a tallow candle")
+[Parser] No match found. Input: "frobnicate the candle" | No candidates.
 ```
 
-This enables Wayne to see what players type → update phrase dictionary → improve coverage.
+Without `--debug`, a failed match prints "I'm not sure what you mean..." with a suggestion to type `help`.
 
 ---
 
@@ -340,27 +307,25 @@ See [docs/design/verb-system.md](../../design/verb-system.md) for complete verb 
 
 ## Context Tracking
 
-The REPL maintains context for Tier 3+ parsing:
+The game context passed to the loop and verb handlers includes:
 
 ```lua
 context = {
-  registry       = registry,      -- Live object registry
+  registry       = reg,           -- Live object registry
   current_room   = room,          -- Player location
   player         = player,        -- Player state (hands, worn, skills)
   verbs          = verb_handlers, -- Verb dispatch table
-  parser         = parser_module, -- Tier 2 embedding matcher
-  last_tool      = nil,           -- Last tool used (for Tier 3 context)
-  known_objects  = {},            -- Objects player has examined
+  parser         = parser_instance, -- Tier 2 phrase matcher
   game_start_time = os.time(),    -- Real-world start time
-  game_start_hour = 2,            -- Game clock: 2 AM
-  on_tick        = tick_callback, -- Post-command FSM update
-  update_status  = status_updater,-- Status bar refresh (if UI active)
+  game_start_hour = presentation.GAME_START_HOUR, -- 2 AM
+  on_tick        = tick_callback, -- Post-command tick
+  ui             = ui_or_nil,     -- Terminal UI, if active
 }
 ```
 
 **Context Usage:**
-- **Tier 3 GOAP** — Uses `known_objects` to infer tool sources ("light candle" → infers match from matchbox)
-- **Tier 4 (future)** — Will track `recent_commands`, confidence scores, discovery timestamps
+- **Command parsing** — The loop sets `last_noun`, `tool_noun` and similar fields while processing a command
+- **Tier 4** — `parser/context.lua` keeps recent objects, discoveries and the previous room
 - **Game Clock** — UI status bar shows game time (24x real-time speed)
 - **FSM Tick** — Post-command phase triggers timer countdowns (match burns, candle depletes)
 
@@ -368,13 +333,13 @@ context = {
 
 ## Natural Language Preprocessing
 
-**Location:** `src/engine/loop/init.lua` (function `preprocess_natural_language`)
+**Location:** `src/engine/parser/preprocess.lua` (function `preprocess.natural_language`)
 
-Before parsing, the REPL expands common question patterns into verb+noun:
+Before dispatch, questions and phrases are rewritten into verb+noun:
 
 ```lua
 "what is around?"       → "look" ""
-"what's in the box?"    → "look" "in box"
+"what's in the box?"    → "examine" "box"
 "what time is it?"      → "time" ""
 "what am I carrying?"   → "inventory" ""
 "take out match"        → "pull" "match"
@@ -386,15 +351,7 @@ Before parsing, the REPL expands common question patterns into verb+noun:
 "use needle on cloth"   → "sew" "cloth with needle"
 ```
 
-**Why Preprocessing?**
-- Converts natural questions into canonical verb forms
-- Reduces Tier 2 dictionary size (fewer phrases to match)
-- Faster than embedding similarity (deterministic pattern matching)
-- Easier to debug and extend than phrase similarity
-
-**Trade-off:**
-- More hard-coded patterns to maintain
-- BUT: Covers 90% of common phrasings with zero token cost
+See [Tier 1](../engine/parser/parser-tier-1-basic.md) for the full pipeline.
 
 ---
 
@@ -404,40 +361,18 @@ Before parsing, the REPL expands common question patterns into verb+noun:
 - **Text Presentation:** [text-presentation.md](text-presentation.md)
 - **Verb System:** [../../design/verb-system.md](../../design/verb-system.md)
 - **Player Sensory:** [../player/player-sensory.md](../player/player-sensory.md)
-- **Core Principles:** [../objects/core-principles.md](../objects/core-principles.md)
+- **Core Principles:** [../meta/core-principles.md](../meta/core-principles.md)
 
 ---
 
-## Open Questions & Improvement Areas
+## Open Improvement Areas
 
-**From Newspapers & Wayne's Directives:**
-
-1. **Terminal UI Status** — `ui.lua` referenced but not found. Is this:
-   - External dependency (ncurses, blessed, etc.)?
-   - Future enhancement (TBD)?
-   - Platform-specific (mobile vs desktop)?
-
-2. **Parser Diagnostic Toggle** — `--debug` flag controls diagnostic output. Should this be:
-   - Always-on for early playtesting?
-   - User-configurable in settings menu?
-   - Different verbosity levels (silent, basic, verbose)?
-
-3. **Tier 3 GOAP Integration** — Goal planner exists but may not be fully wired. Status unclear from code:
-   - Is it only activated for specific verbs?
-   - Does it run on all Tier 2 misses?
-   - What's the performance budget?
-
-4. **Context Window (Tier 4)** — Designed but not implemented. Key questions:
-   - How long should context window last? (5 ticks? 20 ticks? Session-long?)
-   - What triggers context decay? (Time? Distance? New room?)
-   - How does confidence scoring work in practice?
-
-5. **Error Message Coverage** — Some verbs have helpful errors, others don't. Need systematic audit:
-   - All 31 verbs should explain failures
+1. **Error Message Coverage** — Some verbs have helpful errors, others don't. Need systematic audit:
+   - All verbs should explain failures
    - Standard constraint categories (physical, state, capability, sensory, inventory)
    - Template-based error generation?
 
-6. **Mobile UI Adaptation** — When PWA ships (per Frink's Wasmoon plan), UI needs:
+2. **Mobile UI Adaptation** — On mobile, the UI needs:
    - Touch-friendly input (virtual keyboard, autocomplete?)
    - Swipe gestures for scrollback?
    - Smaller text width (40-60 chars)?

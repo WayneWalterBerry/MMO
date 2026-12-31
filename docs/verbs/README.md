@@ -41,8 +41,8 @@ This directory contains detailed design documentation for each **main verb** in 
 ### 🔥 Fire & Light Verbs
 - **[light](light.md)** — Light a fire or flame (includes light, ignite, relight)
 - **[extinguish](extinguish.md)** — Put out a flame
-- **[burn](burn.md)** — Set something on fire
-- **[strike](strike.md)** — Strike a match
+- **burn** — Set something on fire
+- **strike** — Strike a match
 
 ### 🗡️ Damage & Destruction
 - **[break](break.md)** — Break something breakable
