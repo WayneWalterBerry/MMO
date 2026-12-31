@@ -34,6 +34,9 @@ data.GERUND_MAP = {
 }
 
 data.IDIOM_TABLE = {
+    -- #537: split "pick X up". "pick up X" is left to the take handler.
+    { pattern = "^pick%s+(.+)%s+back%s+up$",       replacement = "get %1" },
+    { pattern = "^pick%s+(.+)%s+up$",              replacement = "get %1" },
     { pattern = "^set%s+fire%s+to%s+(.+)$",        replacement = "light %1" },
     { pattern = "^put%s+down%s+(.+)$",              replacement = "drop %1" },
     -- #138: "put X down" → "drop X" (word order variant)

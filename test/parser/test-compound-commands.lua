@@ -258,4 +258,53 @@ test("split_compound with empty string returns empty list", function()
     eq(0, #cmds)
 end)
 
+-------------------------------------------------------------------------------
+h.suite("#537: split 'pick X up'")
+-------------------------------------------------------------------------------
+
+for _, case in ipairs({
+    { "pick it up", "it" },
+    { "pick candle up", "candle" },
+    { "pick the tallow candle up", "the tallow candle" },
+    { "pick it back up", "it" },
+}) do
+    test("'" .. case[1] .. "' parses as get", function()
+        local verb, noun = preprocess.natural_language(case[1])
+        eq("get", verb)
+        eq(case[2], noun)
+    end)
+end
+
+test("'find candle and pick it up' gets the found candle", function()
+    local calls = {}
+    local verbs = {
+        find = function(ctx, noun)
+            calls[#calls + 1] = "find " .. noun
+            ctx.last_noun = "candle"
+        end,
+        get = function(_, noun) calls[#calls + 1] = "get " .. noun end,
+        pick = function(_, noun) calls[#calls + 1] = "pick " .. noun end,
+    }
+
+    local real_print, real_read, real_write = print, io.read, io.write
+    local read = false
+    io.read = function()
+        if read then return nil end
+        read = true
+        return "find candle and pick it up"
+    end
+    io.write = function() end
+    _G.print = function() end
+
+    local ok, err = pcall(require("engine.loop").run, {
+        registry = require("engine.registry").new(), verbs = verbs,
+        headless = true,
+        current_room = { id = "test-room", name = "Test Room", contents = {}, exits = {} },
+        player = { hands = {}, worn = {}, state = {}, injuries = {} },
+    })
+    _G.print, io.read, io.write = real_print, real_read, real_write
+    assert(ok, err)
+    eq("find candle, get candle", table.concat(calls, ", "))
+end)
+
 h.summary()
