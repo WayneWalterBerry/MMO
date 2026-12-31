@@ -100,15 +100,30 @@ function politeness.strip(input)
     return text, text ~= original
 end
 
-local FILLER = {}
-for _, list in ipairs({ GREETINGS, ENDINGS, { "kindly" } }) do
-    for _, phrase in ipairs(list) do FILLER[phrase] = true end
+local COURTESY = {}
+for _, list in ipairs({ GREETINGS, POLITE_STARTS, WISHES, ENDINGS }) do
+    for _, phrase in ipairs(list) do COURTESY[#COURTESY + 1] = "^" .. words_pattern(phrase) end
 end
 
---- True when a command is only courtesy, such as the middle of
---- "open the drawer, please, then take the match"
+--- True when a command is nothing but courtesy: "please", "could you",
+--- "thank you, please"
 function politeness.is_filler(command)
-    return FILLER[trim(command):lower():gsub("[%.!]+$", "")] == true
+    local text = trim(command):lower()
+    if text == "" then return false end
+    repeat
+        local length = 0
+        for _, pattern in ipairs(COURTESY) do
+            local _, stop = text:find(pattern)
+            -- Longest whole-word match
+            if stop and stop > length
+                and (stop == #text or text:find("^[%s,!%.%?]", stop + 1)) then
+                length = stop
+            end
+        end
+        if length == 0 then return false end
+        text = text:sub(length + 1):gsub("^[%s,!%.%?]+", "")
+    until text == ""
+    return true
 end
 
 return politeness

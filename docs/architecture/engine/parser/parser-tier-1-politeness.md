@@ -61,7 +61,7 @@ local text, changed = politeness.strip("could you open the drawer please")
 | `strip(input)` | The command and whether anything was removed. Ignores case when matching, keeps the case of the rest, and repeats until nothing more can be removed |
 | `strip_politeness(text)` | Removes one leading softener, request, permission phrase or hedge |
 | `strip_preambles(text)` | Removes one leading wish |
-| `is_filler(command)` | True when the command is only a greeting, `kindly` or an end phrase |
+| `is_filler(command)` | True when the command is nothing but phrases from these lists |
 
 ## Phrases
 
@@ -101,7 +101,7 @@ Longer phrases are matched first. A comma or `!` may follow the phrase.
 
 | Where | Behaviour |
 |-------|-----------|
-| `loop/init.lua` | A command on a multi-command line that is only filler is dropped: `open the drawer, please, then take the match` |
+| `loop/init.lua` | A command on a multi-command line that is only filler is dropped: `open the drawer, please, then take the match`. A line that is only filler gets "What would you like to do?" |
 | `preprocess.split_compound` | Looks past polite wording for the verb after `and`: `open the drawer and please take the match` |
 | Tier 2 `strip_filler` | Calls `strip` inside its loop, with adverbs and gerunds: `carefully could you open the drawer` |
 | `preprocess.stages` | Exports `strip_politeness` and `strip_preambles` |
@@ -112,6 +112,7 @@ Longer phrases are matched first. A comma or `!` may follow the phrase.
 | File | Covers |
 |------|--------|
 | `test/parser/test-politeness.lua` | Phrases, guards and the game loop |
+| `test/parser/test-verb-typo.lua` | Courtesy words alone and tied verb typos |
 | `test/parser/pipeline/test-strip-filler.lua` | The preprocessing stages that use this module |
 
 ## Related

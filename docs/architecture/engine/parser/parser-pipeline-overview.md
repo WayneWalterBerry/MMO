@@ -105,7 +105,24 @@ If no stage changes the text, `preprocess.parse` splits it into first word (verb
 | `what am i holding` | `inventory` | |
 | `put on the cloak` | `wear` | `the cloak` |
 
-The verb is then looked up in `context.verbs`. If it is missing, the loop picks the closest verb by edit distance (at most 1 for words under 4 letters, otherwise 2). Articles are never corrected this way.
+The verb is then looked up in `context.verbs`. If it is missing, the loop corrects typos by edit distance (see below). Articles are never corrected.
+
+### Verb typos
+
+The closest verbs are those within 1 edit for words under 4 letters, otherwise 2. One-letter shortcuts such as `n` are not candidates, and aliases that share a handler count as one.
+
+| Closest verbs | Result | Example |
+|---------------|--------|---------|
+| One | It runs | `opn` → `open` |
+| Several, exactly one of them `look`, `examine`, `feel`, `smell`, `listen`, `search`, `inventory` or `help` | That one runs | `lok` → `look` |
+| Two or three otherwise | The player is asked, and nothing runs | `ligt` → "Did you mean 'lift' or 'light'?" |
+| More than three | No correction; Tier 3 gets the command | |
+
+E-rated worlds leave violent verbs out of the choices.
+
+### Courtesy words alone
+
+A command made only of polite wording (`please`, `thank you`, `could you`) gets "What would you like to do?" and runs nothing. Greetings such as `hello` open help.
 
 ### Bare object names
 
@@ -176,11 +193,9 @@ The highest score wins. A tie asks "Which do you mean: A or B?". Words of 3 lett
 
 ## 10. Known gaps
 
-- **A lone courtesy word can run a verb.** `please` on its own is typo-corrected into an unrelated verb ([#535](https://github.com/WayneWalterBerry/MMO/issues/535)).
 - **Tier 3 threshold.** `scoring_mode` is never set, so the Jaccard threshold (0.40) is applied to BM25 sums, which are often far higher. It rejects very little. The same omission leaves the context recency boost (`phase3` mode) off outside tests.
 - **"again" does nothing.** `context.lua` implements command repeat and direction history, but the game loop never calls them.
 - **Unused code.** `idioms.lua`, `questions.lua`, `fuzzy.correct_typo`, `fuzzy.score_with_context` and the `MIN_CONFIDENCE` / `AUTO_ACCEPT` constants are not used by the game.
-- **Verb typo ties are random.** `lok` can become `look` or `lock`.
 - **Verb correction can pick an unrelated verb.** `gimme` runs `time`.
 - **Planning misses deeply nested tools.** A match in a matchbox inside the nightstand drawer is not found.
 - **BM25 data is behind the index.** `bm25_data.lua` was generated from 11,131 phrases; the index has 11,755. The generator it names, `scripts/add_missing_objects.py`, is not in the repository.

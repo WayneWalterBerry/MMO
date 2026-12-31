@@ -34,6 +34,14 @@ if not cw_ok then context_window = nil end
 -- Words that open a noun phrase and are never a mistyped verb
 local ARTICLES = { a = true, an = true, the = true, some = true, my = true }
 
+-- Verbs that only look around, so guessing one for a typo is safe (#519)
+local HARMLESS_VERBS = {
+  look = true, examine = true, feel = true, smell = true, listen = true,
+  search = true, inventory = true, help = true,
+}
+-- With more equally close verbs than this, a typo is not worth asking about
+local MAX_TYPO_CHOICES = 3
+
 -- BUG-060: Pronouns that resolve to the last referenced noun
 -- Tier 5: Added discovery reference patterns
 local PRONOUNS = {
@@ -266,14 +274,21 @@ function loop.run(context)
     -- Uses preprocess.split_compound to only split "X and Y" when Y starts
     -- with a recognized verb. Prevents breaking "get candle and matchbox".
     local sub_commands = {}
+    local dropped_filler = false
     for _, part in ipairs(command_parts) do
       local compounds = preprocess.split_compound(part)
       for _, c in ipairs(compounds) do
         -- Tier 1 on each command; a command that is only "please" is dropped
-        if not (politeness.is_filler(c) and (#command_parts > 1 or #compounds > 1)) then
+        if politeness.is_filler(c) and (#command_parts > 1 or #compounds > 1) then
+          dropped_filler = true
+        else
           sub_commands[#sub_commands + 1] = (politeness.strip(c))
         end
       end
+    end
+    -- "please, thanks" is all filler: keep the line so it still gets a reply
+    if #sub_commands == 0 and dropped_filler then
+      sub_commands[1] = trimmed
     end
 
     -- If compound command's last part has a GOAP plan, let GOAP handle everything.
@@ -388,6 +403,13 @@ function loop.run(context)
       if verb == "quit" then
         should_quit = true
         break
+      end
+
+      -- "please" or "could you" alone is not a command. Answer, rather than let
+      -- typo correction or Tier 3 guess a verb (#535).
+      if not context.verbs[verb] and politeness.is_filler(sub_input) then
+        print("What would you like to do? Try 'look', 'feel', or 'help'.")
+        goto next_sub
       end
 
       -- A bare object name ("matchbox", "the mirror") has no verb. Ask, rather
@@ -553,19 +575,49 @@ function loop.run(context)
         
         -- Try fuzzy matching against known verbs (max distance = 2 for verbs ≥4 chars)
         local max_dist = (#verb >= 4) and 2 or 1
-        local best_match = nil
-        local best_dist = max_dist + 1
+        local closest = {}
+        local best_dist = max_dist
         
         for known_verb, _ in pairs(context.verbs) do
-          if math.abs(#known_verb - #verb) <= max_dist then
+          -- One-letter shortcuts (n, u, i) are never what a longer word meant
+          if #known_verb > 1 and math.abs(#known_verb - #verb) <= max_dist then
             local dist = levenshtein(verb, known_verb)
-            if dist > 0 and dist < best_dist then
+            if dist > 0 and dist <= best_dist then
+              if dist < best_dist then closest = {} end
               best_dist = dist
-              best_match = known_verb
+              closest[#closest + 1] = known_verb
             end
           end
         end
         
+        -- Ties must not depend on pairs() order (#519). Aliases share a
+        -- handler and count as one choice.
+        table.sort(closest)
+        local e_rated = rating.is_e_rated(context)
+        local choices, harmless, seen = {}, {}, {}
+        for _, name in ipairs(closest) do
+          local h = context.verbs[name]
+          if not seen[h] and not (e_rated and rating.RESTRICTED_VERBS[name]) then
+            seen[h] = true
+            choices[#choices + 1] = name
+          end
+          if HARMLESS_VERBS[name] then harmless[#harmless + 1] = name end
+        end
+        -- Only violent verbs are close: dispatch one so E-rating refuses it
+        if #choices == 0 then choices[1] = closest[1] end
+
+        local best_match = nil
+        if #harmless == 1 then
+          best_match = harmless[1]
+        elseif #choices == 1 then
+          best_match = choices[1]
+        elseif #choices > 1 and #choices <= MAX_TYPO_CHOICES then
+          for i, name in ipairs(choices) do choices[i] = "'" .. name .. "'" end
+          local last = table.remove(choices)
+          print("Did you mean " .. table.concat(choices, ", ") .. " or " .. last .. "?")
+          goto record
+        end
+
         if best_match then
           if _G.TRACE then io.stderr:write("[TRACE] fuzzy verb: " .. verb .. " → " .. best_match .. "\n") end
           verb = best_match
@@ -692,6 +744,7 @@ function loop.run(context)
       end
 
       -- Restore print and record transcript entry
+      ::record::
       _G.print = old_print
       if #response_lines > 0 then
         local entry = {
