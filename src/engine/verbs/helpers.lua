@@ -57,6 +57,16 @@ local function err_nothing_happens(obj)
     print("Nothing obvious happens. Try examining it more closely, or try a different approach.")
 end
 
+-- Ask a follow-up question and return the answer (nil on EOF). The question
+-- goes through print() because the web adapter discards io.write.
+local function ask(ctx, question)
+    print(question)
+    if ctx.ui and ctx.ui.is_enabled() then return ctx.ui.input() end
+    io.write("> ")
+    io.flush()
+    return io.read()
+end
+
 -- One-shot tutorial hint — shows once per player session, tracked in player.state.
 local function show_hint(ctx, hint_id, message)
     if not ctx.player or not ctx.player.state then return false end
@@ -92,6 +102,7 @@ H.err_not_found = err_not_found
 H.err_cant_do_that = err_cant_do_that
 H.err_nothing_happens = err_nothing_happens
 H.show_hint = show_hint
+H.ask = ask
 H.matches_keyword = search.matches_keyword
 H.hands_full = inventory.hands_full
 H.first_empty_hand = inventory.first_empty_hand

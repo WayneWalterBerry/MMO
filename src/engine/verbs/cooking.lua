@@ -138,15 +138,7 @@ function M.register(handlers)
         end
 
         if not text or text == "" then
-            local prompt_text
-            if context.ui and context.ui.is_enabled() then
-                prompt_text = context.ui.prompt("What do you want to write? > ")
-            else
-                io.write("What do you want to write? > ")
-                io.flush()
-                prompt_text = io.read()
-            end
-            text = prompt_text
+            text = H.ask(ctx, "What do you want to write?")
             if not text or text:match("^%s*$") then
                 print("Never mind.")
                 return

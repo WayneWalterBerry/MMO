@@ -60,15 +60,15 @@ Before combat begins, the player chooses a **stance** that governs both attack f
 
 Once you choose a stance, combat **auto-resolves** without per-round input:
 
-1. **Prompt:** "Combat stance? > aggressive | defensive | balanced"
-2. **Selection:** Type your stance
+1. **Prompt:** "Combat stance? aggressive | defensive | balanced"
+2. **Selection:** Type your stance (anything else is reported, and you fight balanced)
 3. **Auto-loop:** Each round:
    - Both combatants attack based on stance + creature behavior
    - Narration describes the exchange
    - Health decreases for both sides
 4. **Interrupt check:** If weapon breaks / stance ineffective 2+ rounds / critical health:
    - Combat **pauses**
-   - **Re-prompt:** "Combat stance? > aggressive | defensive | balanced | flee | use [item]"
+   - **Re-prompt:** "Combat stance? aggressive | defensive | balanced | flee | use [item]"
    - Player chooses new action or continues
 
 **Headless mode:** Auto-selects "balanced" stance, never interrupts, runs to completion.
@@ -342,7 +342,7 @@ Rat combat stats are sourced from `src/meta/creatures/rat.lua`.
 1. Combat starts, player stance: aggressive
 2. [After 3 rounds] Rat critical health (< 30%) → triggers interrupt
 3. Interrupt: "Stance ineffective — 2 consecutive misses!"
-4. [Re-prompt] "Combat stance? > aggressive | defensive | balanced | flee"
+4. [Re-prompt] "Combat stance? aggressive | defensive | balanced | flee"
 5. Player types: "flee north"
 6. Flee check: Player speed (4) vs Rat speed (6) + leg injury modifier
    - Fleeing: 55% success (speed check with injury penalty)

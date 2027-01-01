@@ -308,20 +308,21 @@ function verbs.create()
                     stress_hint = " (your instincts scream to flee!)"
                 end
             end
-            if is_interrupt then
-                io.write("Combat stance? > aggressive | defensive | balanced | flee" .. stress_hint .. "\n> ")
-            else
-                io.write("Combat stance? > aggressive | defensive | balanced" .. stress_hint .. "\n> ")
-            end
-            io.flush()
-            local input = io.read()
+            local question = "Combat stance? aggressive | defensive | balanced"
+            if is_interrupt then question = question .. " | flee" end
+            local input = require("engine.verbs.helpers").ask(ctx, question .. stress_hint)
             if not input then return "balanced" end
-            input = input:lower():gsub("^%s+", ""):gsub("%s+$", "")
+            input = input:lower():match("^%s*(.-)%s*$")
             if input == "aggressive" or input == "defensive" or input == "balanced" then
                 return input
             end
             if input == "flee" or input:match("^flee") or input == "run" then
                 return "flee"
+            end
+            if input == "" then
+                print("You fight balanced.")
+            else
+                print('"' .. input .. '" is not a stance. You fight balanced.')
             end
             return "balanced"
         end
