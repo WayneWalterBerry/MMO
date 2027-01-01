@@ -23,8 +23,7 @@ The bootstrapper prints the timestamp and commit when it starts, which lets a pl
 A query string is part of the browser's cache key, so a new value forces a fresh download:
 
 - `index.html` requests `bootstrapper.js?v=…`.
-- The bootstrapper requests `engine.lua.gz`, `game-adapter.lua` and `embedding-vectors.json.gz` with `?v=CACHE_BUST`.
-- Embedding vectors cached in IndexedDB are keyed by `CACHE_BUST`.
+- The bootstrapper requests `engine.lua.gz` and `game-adapter.lua` with `?v=CACHE_BUST`.
 
 `index.html` also carries `no-cache` meta tags so the new stamps are picked up.
 

@@ -83,7 +83,7 @@ The Lua parser reads neither file.
 - `web/build-engine.ps1` and `web/build-bundle.ps1` keep only `id`, `text`, `verb` and `noun` for each phrase.
 - `web/build-engine.ps1` puts the index in the engine bundle's virtual file system at `src/assets/parser/embedding-index.json`.
 - `web/game-adapter.lua` redirects `io.open` to that file system and initializes the parser at startup.
-- The build also extracts the archived vectors into `embedding-vectors.json.gz`, which `bootstrapper.js` downloads and caches. Lua does not read them.
+- The web build ships no vectors, and Lua does not read them.
 
 ## Debugging and tests
 

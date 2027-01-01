@@ -46,4 +46,4 @@ The bootstrapper also owns purely presentational behavior:
 
 ## Embedding Vectors
 
-The vectors are optional and large, so they load after the game is already playable. The bootstrapper checks IndexedDB first (keyed by build), otherwise fetches `embedding-vectors.json.gz`, decompresses it, stores it and exposes it as `window._slmVectors`. A failure is reported only in debug mode and the console.
+The browser does not download them: nothing reads them yet. Earlier builds cached them in the `mmo-slm` IndexedDB database, which the bootstrapper now deletes after boot.

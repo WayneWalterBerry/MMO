@@ -4,7 +4,7 @@ Two PowerShell scripts turn the source tree into a static site in `web/dist/`:
 
 | Script | Input | Output |
 |--------|-------|--------|
-| `web/build-engine.ps1` | `src/engine/`, `src/assets/` | `engine.lua`, `engine.lua.gz`, `embedding-vectors.json.gz` |
+| `web/build-engine.ps1` | `src/engine/`, `src/assets/` | `engine.lua`, `engine.lua.gz` |
 | `web/build-meta.ps1` | `src/meta/`, `assets/sounds/` | `meta/`, `sounds/` |
 
 Engine code and content are built separately because they are delivered differently: the engine as one compressed download, content file by file on demand ([JIT loader](jit-loader.md)). `web/build-bundle.ps1`, which packs everything into one JavaScript file, is the older single-bundle build and is not used by deployment.
@@ -21,9 +21,8 @@ Engine code and content are built separately because they are delivered differen
 
 2. Embeds `.lua` and `.json` assets as strings in `_G.__VFS`, keyed by repo-relative path, so `io.open` works in the browser.
 3. Embeds a copy of `parser/embedding-index.json` reduced to `id`, `text`, `verb` and `noun`.
-4. If `resources/archive/embedding-index-full.json` exists, `extract-vectors.py` writes the vectors to `embedding-vectors.json.gz` for lazy loading.
-5. Writes `engine.lua` (kept for debugging) and gzips it to `engine.lua.gz`.
-6. Stamps build information into `web/bootstrapper.js` and `web/index.html` (see [versioning](versioning.md)).
+4. Writes `engine.lua` (kept for debugging) and gzips it to `engine.lua.gz`.
+5. Stamps build information into `web/bootstrapper.js` and `web/index.html` (see [versioning](versioning.md)).
 
 `src/meta/` and `src/main.lua` (the CLI entry point) are not part of the bundle.
 

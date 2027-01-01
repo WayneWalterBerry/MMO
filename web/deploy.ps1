@@ -43,13 +43,6 @@ foreach ($file in @("index.html", "bootstrapper.js", "game-adapter.lua")) {
     Copy-Item (Join-Path $ScriptDir $file) $DistDir -Force
 }
 
-# Copy SLM data if it exists
-$slmFile = Join-Path $RepoRoot "src\assets\parser\embedding-index.json"
-if (Test-Path $slmFile) {
-    # Don't copy the raw 15MB file - it's lazy-loaded and handled separately
-    Write-Host "  (SLM data not copied - lazy-loaded separately)"
-}
-
 # Step 3: Copy dist to GitHub Pages /play/
 Write-Host ""
 Write-Host "Deploying to $PlayDir..."

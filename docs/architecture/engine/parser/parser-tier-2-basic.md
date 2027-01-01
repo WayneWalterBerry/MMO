@@ -34,7 +34,7 @@ The command arrives with polite wording already removed by [Tier 1](parser-tier-
 | 4 | `strip_decorative_prepositions` | Trailing phrases such as `on my head` | |
 | 5 | `expand_idioms` | Table in `preprocess/data.lua` | `set down the candle` → `drop the candle` |
 | 6 | `transform_questions` | Questions to commands | `is the door locked` → `examine the door` |
-| 7 | `transform_look_patterns` | `look at`, `peek`, `check` | `look at the mirror` → `examine the mirror` |
+| 7 | `transform_look_patterns` | `look at`, `peek`, `check`, `see` | `look at the mirror` → `examine the mirror` |
 | 8 | `transform_search_phrases` | `search`, `hunt`, `rummage`, `find`, `examine everything` | `examine everything` → `search around` |
 | 9 | `transform_compound_actions` | Two-object and phrasal verbs | `use needle on cloak` → `sew cloak with needle` |
 | 10 | `transform_movement` | Sleep, stairs, clock, return | `go to bed` → `sleep` |

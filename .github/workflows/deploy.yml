@@ -116,6 +116,9 @@ jobs:
             Write-Host "Copied (stamped): $f"
           }
 
+          # Copying never deletes, so remove the retired vector download (#523)
+          Remove-Item "$playDir/embedding-vectors.json.gz" -Force -ErrorAction SilentlyContinue
+
           # Summary
           $fileCount = (Get-ChildItem $playDir -Recurse -File).Count
           Write-Host "Total files in play/: $fileCount"

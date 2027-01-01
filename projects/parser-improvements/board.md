@@ -195,6 +195,7 @@ Full audit of design doc planned improvements vs. actual implementation.
 ## Plan Files
 
 - **Design doc:** [`projects/parser-improvements/parser-improvement-design.md`](parser-improvement-design.md)
+- **Experiment:** [Vector tier](vector-tier-experiment.md) (gated, not started)
 - **Research papers:** `resources/research/architecture/papers/` (BM25, Soft Cosine, ColBERT, WordNet, RAG)
 - **Embedding index:** `src/assets/parser/embedding-index.json`
 - **Build scripts:** `scripts/add_missing_objects.py` (generates IDF table + phrase index)

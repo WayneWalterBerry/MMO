@@ -41,7 +41,7 @@ Original wording, copied from `HEAD`.
 - **Verb correction can pick an unrelated verb.** `gimme` runs `time`.
 - **Planning misses deeply nested tools.** A match in a matchbox inside the nightstand drawer is not found.
 - **BM25 data is behind the index.** `bm25_data.lua` was generated from 11,131 phrases; the index has 11,755. The generator it names, `scripts/add_missing_objects.py`, is not in the repository.
-- **Web download.** The web build fetches the embedding vectors, which the Lua parser does not read.
+- **Web download.** Removed (#523). See the [vector tier experiment](vector-tier-experiment.md).
 
 # Source: docs/architecture/engine/parser/embedding-system.md
 
