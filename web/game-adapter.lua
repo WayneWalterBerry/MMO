@@ -674,6 +674,7 @@ local ok, err = pcall(function()
     -- Player state
     -------------------------------------------------------------------
     local player = {
+        is_player = true,
         hands    = { nil, nil },
         worn     = {},
         skills   = {},

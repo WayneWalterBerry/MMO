@@ -76,6 +76,20 @@ local function possessive(name)
     return name .. "'s"
 end
 
+-- "punches" -> "punch", "sinks its fangs into" -> "sink its fangs into"
+local function second_person(phrase)
+    local verb, rest = phrase:match("^(%S+)(.*)$")
+    if not verb then return phrase end
+    if verb:match("ies$") then
+        verb = verb:sub(1, -4) .. "y"
+    elseif verb:match("ches$") or verb:match("shes$") or verb:match("sses$") or verb:match("xes$") then
+        verb = verb:sub(1, -3)
+    elseif verb:match("[^s]s$") then
+        verb = verb:sub(1, -2)
+    end
+    return verb .. rest
+end
+
 local function action_verb(result)
     return result.action_verb
         or (result.weapon and result.weapon.combat and result.weapon.combat.message)
@@ -97,17 +111,17 @@ local LIGHT_TEMPLATES = {
     [SEVERITY.HIT] = {
         "{attacker} {verb} into {target_possessive} {zone}, cutting into the {tissue}.",
         "The {material} bites at {target_possessive} {zone}, parting {tissue}.",
-        "{attacker} drives the {material} into {target_possessive} {zone}, drawing blood from the {tissue}.",
+        "{attacker} {drives} the {material} into {target_possessive} {zone}, drawing blood from the {tissue}.",
     },
     [SEVERITY.SEVERE] = {
-        "{attacker} hacks into {target_possessive} {zone}; the {tissue} cracks under the {material}.",
+        "{attacker} {hacks} into {target_possessive} {zone}; the {tissue} cracks under the {material}.",
         "A brutal blow to {target_possessive} {zone} fractures the {tissue}.",
         "The {material} tears through {target_possessive} {zone}, splintering {tissue}.",
     },
     [SEVERITY.CRITICAL] = {
-        "{attacker} plunges the {material} into {target_possessive} {zone}, hitting something vital.",
+        "{attacker} {plunges} the {material} into {target_possessive} {zone}, hitting something vital.",
         "A devastating strike to {target_possessive} {zone} — the {tissue} gives way.",
-        "{attacker} drives the {material} deep into {target_possessive} {zone}; a fatal wound opens.",
+        "{attacker} {drives} the {material} deep into {target_possessive} {zone}; a fatal wound opens.",
     },
 }
 
@@ -165,6 +179,7 @@ local function render(template, data)
     -- #338: Fix mid-sentence capitalization after conjunctions/prepositions
     text = text:gsub(" as A ", " as a ")
     text = text:gsub(" as The ", " as the ")
+    text = text:gsub(" as You ", " as you ")
     return text
 end
 
@@ -177,10 +192,18 @@ function M.generate(result, light)
 
     local defender = result.defender or {}
     local defender_name = defender.name or defender.id or "someone"
+    if defender.id == "player" or defender.is_player then defender_name = "you" end
+
+    local attacker = actor_name(result.attacker)
+    local you = attacker == "You"
+    local verb = action_verb(result)
 
     local data = {
-        attacker = actor_name(result.attacker),
-        verb = action_verb(result),
+        attacker = attacker,
+        verb = you and second_person(verb) or verb,
+        drives = you and "drive" or "drives",
+        hacks = you and "hack" or "hacks",
+        plunges = you and "plunge" or "plunges",
         target_possessive = possessive(defender_name),
         zone = zone_text(result.zone, defender.body_tree),
         material = material_text(result.material_name or (result.weapon and result.weapon.material)),

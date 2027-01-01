@@ -350,6 +350,7 @@ end
 -- Player state
 ---------------------------------------------------------------------------
 local player = {
+    is_player = true,
     hands = { nil, nil },    -- two hand slots (object IDs)
     worn = {},               -- worn items (backpack, cloak -- don't use hand slots)
     skills = {},             -- learned skills (future use)

@@ -177,16 +177,12 @@ function R.resolve_damage(attacker, defender, weapon, target_zone, response, opt
         light = presentation.get_light_level(opts) ~= "dark"
     end
 
-    local stance = opts and opts.stance or "balanced"
-    local stance_mod = R.STANCE_MODIFIERS[stance] or R.STANCE_MODIFIERS.balanced
-
-    -- NPC stance: if attacker is NPC, read combat.behavior via npc-behavior
+    -- opts.stance is the player's choice; NPCs use their own behavior
+    local player_stance = R.STANCE_MODIFIERS[opts and opts.stance] or R.STANCE_MODIFIERS.balanced
+    local attacker_stance = player_stance
     if not R.is_player(attacker) and npc_behavior then
         local npc_stance = npc_behavior.select_stance(attacker)
-        if npc_stance and R.STANCE_MODIFIERS[npc_stance] then
-            stance = npc_stance
-            stance_mod = R.STANCE_MODIFIERS[npc_stance]
-        end
+        attacker_stance = R.STANCE_MODIFIERS[npc_stance] or player_stance
     end
 
     local weapon_type = weapon and weapon.combat and weapon.combat.type or "blunt"
@@ -198,8 +194,9 @@ function R.resolve_damage(attacker, defender, weapon, target_zone, response, opt
     local base_force = (mat.density or 1000) * size_modifier(attacker and attacker.combat) * weapon_force * FORCE_SCALE
     local accuracy = weapon_force >= 7 and 1.0 or 0.6
 
+    base_force = base_force * attacker_stance.attack
+
     if R.is_player(attacker) then
-        base_force = base_force * (stance_mod.attack or 1.0)
         -- WAVE-3: Stress attack_penalty — each -1 reduces force by 15%
         if injuries and injuries.get_stress_effects then
             local effects = injuries.get_stress_effects(attacker)
@@ -208,8 +205,6 @@ function R.resolve_damage(attacker, defender, weapon, target_zone, response, opt
                 base_force = base_force * math.max(0.3, 1.0 + penalty * 0.15)
             end
         end
-    elseif stance ~= "balanced" then
-        base_force = base_force * (stance_mod.attack or 1.0)
     end
 
     -- Cornered bonus: attack × 1.5 when creature has no escape
@@ -250,9 +245,7 @@ function R.resolve_damage(attacker, defender, weapon, target_zone, response, opt
     end
 
     if R.is_player(defender) then
-        defense_multiplier = defense_multiplier * (stance_mod.defense or 1.0)
-    elseif stance ~= "balanced" then
-        defense_multiplier = defense_multiplier * (stance_mod.defense or 1.0)
+        defense_multiplier = defense_multiplier * player_stance.defense
     end
 
     base_force = base_force * defense_multiplier
