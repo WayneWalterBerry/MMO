@@ -62,6 +62,8 @@ local text, changed = politeness.strip("could you open the drawer please")
 | `strip_politeness(text)` | Removes one leading softener, request, permission phrase or hedge |
 | `strip_preambles(text)` | Removes one leading wish |
 | `is_filler(command)` | True when the command is nothing but phrases from these lists |
+| `is_negated(command)` | True when the command says what not to do |
+| `split_negations(line)` | Puts a comma where `but` or `and` leads into a negated command |
 
 ## Phrases
 
@@ -69,12 +71,12 @@ local text, changed = politeness.strip("could you open the drawer please")
 
 | Group | Phrases |
 |-------|---------|
-| Greeting before a command | `hey`, `hi`, `hello`, each optionally followed by `there`; `ok`, `okay` |
+| Greeting before a command | `hey`, `hi`, `hello`, each optionally followed by `there`; `ok`, `okay`, `yo` |
 | Softeners | `please`, `kindly`, `maybe`, `perhaps` |
-| Requests | `can you`, `could you`, `would you`, `would you mind`, `will you` |
+| Requests | `can you`, `could you`, `would you`, `would you mind`, `will you`, and each with `u` |
 | Permission | `can I`, `could I`, `may I`, `should I`, `is it possible to` |
-| Hedges | `let me`, `try to`, `attempt to`, `maybe I should`, `I think I'll`, `I wonder if I can` |
-| Wishes | `I want to`, `I need to`, `I'd like to`, `I would like to`, `I'll`, `I want`, `I need` |
+| Hedges | `let me`, `lemme`, `try to`, `attempt to`, `maybe I should`, `I think I'll`, `I wonder if I can` |
+| Wishes | `I want to`, `I need to`, `I'd like to`, `I would like to`, `I'll`, `I want`, `I need`, `I wanna`, `I gotta`, `I'm gonna`, `wanna`, `gotta`, `gonna` |
 | Wishes to know | `I want to know`, `I need to know`, `I'd like to know`, `I would like to know` |
 
 Longer phrases are matched first. A comma or `!` may follow the phrase.
@@ -82,6 +84,19 @@ Longer phrases are matched first. A comma or `!` may follow the phrase.
 ### End of a command
 
 `please`, `thanks`, `thank you`, `for me`, `if you would`, with or without a comma before them.
+
+## Negation
+
+A command that says what not to do runs nothing and gets "Okay, you hold off."
+
+| Input | Behaviour |
+|-------|-----------|
+| `don't open the drawer` | Nothing runs |
+| `don't take the match and light the candle` | Nothing runs: the line ends at the negated command |
+| `open the drawer, but don't take the match` | The drawer opens; the rest is declined |
+| `don't know what to do` | Help, not a refusal |
+
+A command is negated when it starts with `don't`, `dont`, `do not` or `never` once polite wording is removed. The loop checks this before the GOAP shortcut for compound commands, which keeps only the last command.
 
 ## Guards
 

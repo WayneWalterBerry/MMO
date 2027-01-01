@@ -249,8 +249,25 @@ function phrases.transform_questions(text)
     return text
 end
 
+local SEE_AS_LOOK = {
+    around = true, at = true, ["in"] = true, inside = true, into = true,
+    under = true, underneath = true, beneath = true, behind = true,
+    through = true,
+}
+
 -- Stage: transform_look_patterns
 function phrases.transform_look_patterns(text)
+    -- "see the knife" looks at it; "see if ..." is a question, not an object
+    local seen = text:match("^see%s+(.+)")
+    if seen then
+        local first = seen:match("^%S+")
+        if SEE_AS_LOOK[first] then
+            text = "look " .. seen
+        elseif first ~= "if" and first ~= "whether" then
+            return "examine " .. seen
+        end
+    end
+
     if text:match("^look%s+around$") then
         return "look"
     end
@@ -275,7 +292,9 @@ function phrases.transform_look_patterns(text)
         return "examine " .. look_at_target
     end
 
-    local check_target = text:match("^check%s+(.+)")
+    local check_target = text:match("^check%s+out%s+(.+)")
+        or text:match("^check%s+(.+)%s+out$")
+        or text:match("^check%s+(.+)")
     if check_target then
         return "examine " .. check_target
     end

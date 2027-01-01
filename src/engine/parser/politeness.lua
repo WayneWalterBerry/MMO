@@ -8,14 +8,15 @@ local politeness = {}
 -- Lua patterns, matched against lowercased text. Within a list, a longer
 -- phrase must come before any shorter phrase that begins it.
 local GREETINGS = {
-    "hello there", "hey there", "hi there", "hello", "hey", "hi", "okay", "ok",
+    "hello there", "hey there", "hi there", "hello", "hey", "hi", "okay", "ok", "yo",
 }
 
 local POLITE_STARTS = {
     "i wonder if i can", "maybe i should", "i think i'?ll", "is it possible to",
     "would you mind", "would you", "could you", "can you", "will you",
+    "would u", "could u", "can u", "will u",
     "can i", "could i", "may i", "should i",
-    "let me", "try to", "attempt to",
+    "let me", "lemme", "try to", "attempt to",
     "please", "kindly", "maybe", "perhaps",
 }
 
@@ -23,7 +24,10 @@ local WISHES = {
     "i would like to know", "i'?d like to know", "i want to know", "i need to know",
     "i would like to", "i'?d like to", "i want to", "i need to",
     "i want", "i need", "i'?ll",
+    "i'?m gonna", "i wanna", "i gotta", "gonna", "wanna", "gotta",
 }
+
+local NEGATIONS = { "^don'?t%s", "^do%s+not%s", "^never%s" }
 
 local ENDINGS = { "thank you", "thanks", "please", "for me", "if you would" }
 
@@ -81,6 +85,31 @@ end
 --- Stated wishes at the start: "I want to", "I'd like to know"
 function politeness.strip_preambles(text)
     return strip_start(text, WISHES)
+end
+
+--- True when a command says what not to do: "don't open the door"
+function politeness.is_negated(command)
+    local text = trim(command):lower()
+    for _, pattern in ipairs(NEGATIONS) do
+        if text:find(pattern) then return true end
+    end
+    return false
+end
+
+--- "open it but don't touch it" is two commands; put a comma between them
+function politeness.split_negations(line)
+    for _, join in ipairs({ "but", "and" }) do
+        local pattern = ",?%s+" .. join .. "%s+"
+        local start, stop = line:lower():find(pattern)
+        while start do
+            local rest = line:sub(stop + 1)
+            if politeness.is_negated((politeness.strip(rest))) then
+                line = line:sub(1, start - 1) .. ", " .. rest
+            end
+            start, stop = line:lower():find(pattern, start + 1)
+        end
+    end
+    return line
 end
 
 --- strip(input) -> command, changed

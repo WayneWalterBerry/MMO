@@ -188,4 +188,65 @@ t.test("'the matchbox please' still asks what to do", function()
     t.assert_eq("What do you want to do with the matchbox?", output)
 end)
 
+t.suite("game loop: casual lead-ins (#583)")
+
+same_as("gonna grab the candle", "grab the candle")
+same_as("im gonna open the drawer", "open the drawer")
+same_as("i wanna open the drawer", "open the drawer")
+same_as("gotta open the drawer", "open the drawer")
+same_as("can u open the drawer", "open the drawer")
+same_as("could u open the drawer", "open the drawer")
+same_as("yo open the drawer", "open the drawer")
+same_as("lemme open the drawer", "open the drawer")
+same_as("lemme see the candle", "examine the candle")
+same_as("see the candle", "examine the candle")
+same_as("see inside the drawer", "look inside the drawer")
+same_as("check out the candle", "examine the candle")
+same_as("yo check this candle out", "examine this candle")
+same_as("im looking for the matchbox", "find the matchbox")
+same_as("i am looking for the matchbox", "find the matchbox")
+same_as("I\226\128\153m looking for the matchbox", "find the matchbox")
+
+t.suite("game loop: negated commands (#584)")
+
+local function does_nothing(input)
+    t.test("'" .. input .. "' changes nothing", function()
+        local calls, output = play(input)
+        t.assert_eq("", calls, "verbs run")
+        t.assert_eq("Okay, you hold off.", output)
+    end)
+end
+
+does_nothing("don't open the drawer")
+does_nothing("dont drop the candle")
+does_nothing("do not open the drawer")
+does_nothing("never open the drawer")
+does_nothing("please don't open the drawer")
+does_nothing("don\226\128\153t open the drawer")
+does_nothing("don't take the candle and open the drawer")
+does_nothing("don't get a match from the matchbox and light the candle")
+
+t.test("a negated command ends the line, keeping what came before", function()
+    local calls, output = play("open the drawer, don't take the candle, smell the candle")
+    t.assert_eq((play("open the drawer")), calls)
+    t.assert_truthy(output:find("Okay, you hold off.", 1, true), "acknowledged")
+end)
+
+t.test("'open the drawer but don't take anything' does the first part", function()
+    local opened = play("open the drawer")
+    for _, join in ipairs({ " but don't ", " and don't ", " and please do not " }) do
+        local calls, output = play("open the drawer" .. join .. "take the candle")
+        t.assert_eq(opened, calls, join)
+        t.assert_truthy(output:find("Okay, you hold off.", 1, true), join)
+    end
+end)
+
+same_as("i don't get it", "help")
+same_as("dont know what to do", "help")
+same_as("don't know what to do", "help")
+
+t.test("'don the candle' is still the wear verb", function()
+    t.assert_eq("don the candle", (play("don the candle")))
+end)
+
 os.exit(t.summary() > 0 and 1 or 0)

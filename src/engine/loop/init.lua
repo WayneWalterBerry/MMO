@@ -216,7 +216,9 @@ function loop.run(context)
       context.ui.output("> " .. trimmed)
     end
 
-    -- Strip trailing question marks before parsing
+    -- Strip trailing question marks before parsing. Phones type a curly
+    -- apostrophe, which the parser's patterns do not know.
+    trimmed = trimmed:gsub("\226\128\153", "'")
     trimmed = trimmed:gsub("%?+$", ""):match("^%s*(.-)%s*$")
     if trimmed == "" then goto continue end
 
@@ -264,7 +266,7 @@ function loop.run(context)
 
     -- Multi-command splitting: commas, semicolons, "then" (Issue #1)
     -- BUG-066: Added safety limits to prevent infinite loops or hangs
-    local command_parts = preprocess.split_commands(trimmed)
+    local command_parts = preprocess.split_commands(politeness.split_negations(trimmed))
 
     -- Global safety net: detect CPU-bound hangs in verb handlers.
     -- BUG-105/106/116/117/118: makes it architecturally impossible to hang.
@@ -295,6 +297,18 @@ function loop.run(context)
     -- "please, thanks" is all filler: keep the line so it still gets a reply
     if #sub_commands == 0 and dropped_filler then
       sub_commands[1] = trimmed
+    end
+
+    -- "don't ..." must never run the thing it forbids, so it ends the line:
+    -- "don't take it and drop it" does neither. Negated cries for help
+    -- ("don't know what to do") are still answered. Runs before the GOAP
+    -- shortcut, which would keep only the last command.
+    for i, sub in ipairs(sub_commands) do
+      if politeness.is_negated(sub) and preprocess.natural_language(sub) ~= "help" then
+        for j = #sub_commands, i + 1, -1 do sub_commands[j] = nil end
+        sub_commands[i] = "__negated__"
+        break
+      end
     end
 
     -- If compound command's last part has a GOAP plan, let GOAP handle everything.
@@ -368,6 +382,11 @@ function loop.run(context)
       -- Issue #16: sentinel from conditional trimming
       if sub_input == "__conditional_trimmed__" then
         print("I understood the first part, but I can only do one thing at a time. Try each step separately.")
+        goto next_sub
+      end
+
+      if sub_input == "__negated__" then
+        print("Okay, you hold off.")
         goto next_sub
       end
 
